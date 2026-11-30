@@ -216,6 +216,33 @@ struct Entry {
 
 const NS: [u32; 6] = [2, 3, 4, 5, 8, 16];
 
+// Variantes de contraintes en plus de N : (nom, PT constant, horodatage
+// non decroissant, ports exclus).
+const VARIANTS: [(&str, bool, bool, bool); 6] = [
+    ("seq seule (base)", false, false, false),
+    ("+ PT constant", true, false, false),
+    ("+ horodatage", false, true, false),
+    ("+ PT + horodatage", true, true, false),
+    ("+ ports exclus", false, false, true),
+    ("les trois", true, true, true),
+];
+const EXCLUDED_PORTS: [u16; 2] = [3389, 443];
+const SUSPECT_PORTS: [u16; 3] = [3389, 7001, 443];
+
+#[derive(Default)]
+struct VarRun {
+    last_seq: u16,
+    last_ts: u32,
+    last_pt: u8,
+    total: u32,
+    run: [u32; VARIANTS.len()],
+    max_run: [u32; VARIANTS.len()],
+    ports: (u16, u16),
+    named5: [u32; VARIANTS.len()],
+    ts_back: u32,
+    first: Vec<u8>,
+}
+
 #[derive(Default)]
 struct RtpRun {
     last_seq: u16,
@@ -243,6 +270,10 @@ struct Stats {
     rtp_candidates: u64,
     rtp_streams: HashMap<(String, Key, u32), RtpRun>,
     rtp_lost_before: [u64; NS.len()],
+    var_streams: HashMap<(String, Key, u32), VarRun>,
+    var_named: [[u64; NS.len()]; VARIANTS.len()],
+    var_susp: [[u64; NS.len()]; VARIANTS.len()],
+    var_sticky: [[u64; NS.len()]; VARIANTS.len()],
     unk_flow: HashMap<(String, Key), (u64, u64)>, // (unknown tcp, recovered)
     labeled_flow: std::collections::HashSet<(String, Key)>,
 }
@@ -329,6 +360,56 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                             r.last_seq = seq;
                             r.total += 1;
+                            // Variantes de contraintes.
+                            let ts = u32::from_be_bytes([p[4], p[5], p[6], p[7]]);
+                            let pt = p[1] & 0x7f;
+                            let v = st
+                                .var_streams
+                                .entry((fname.clone(), key, ssrc))
+                                .or_default();
+                            v.ports = (key.a.1, key.b.1);
+                            let seq_ok = v.total > 0 && seq == v.last_seq.wrapping_add(1);
+                            let pt_ok = pt == v.last_pt;
+                            let ts_ok = (ts.wrapping_sub(v.last_ts) as i32) >= 0;
+                            let excluded = EXCLUDED_PORTS.contains(&key.a.1)
+                                || EXCLUDED_PORTS.contains(&key.b.1);
+                            let suspect = SUSPECT_PORTS.contains(&key.a.1)
+                                || SUSPECT_PORTS.contains(&key.b.1);
+                            for (vi, (_, use_pt, use_ts, use_excl)) in VARIANTS.iter().enumerate() {
+                                let cont = seq_ok && (!use_pt || pt_ok) && (!use_ts || ts_ok);
+                                v.run[vi] = if *use_excl && excluded {
+                                    0
+                                } else if cont {
+                                    v.run[vi] + 1
+                                } else {
+                                    1
+                                };
+                                v.max_run[vi] = v.max_run[vi].max(v.run[vi]);
+                                if v.run[vi] >= 5 {
+                                    v.named5[vi] += 1;
+                                }
+                                for (ni, n) in NS.iter().enumerate() {
+                                    if v.max_run[vi] >= *n && !(*use_excl && excluded) {
+                                        st.var_sticky[vi][ni] += 1;
+                                    }
+                                    if v.run[vi] >= *n {
+                                        st.var_named[vi][ni] += 1;
+                                        if suspect {
+                                            st.var_susp[vi][ni] += 1;
+                                        }
+                                    }
+                                }
+                            }
+                            if seq_ok && !ts_ok {
+                                v.ts_back += 1;
+                            }
+                            if v.first.is_empty() {
+                                v.first = p[..p.len().min(14)].to_vec();
+                            }
+                            v.last_seq = seq;
+                            v.last_ts = ts;
+                            v.last_pt = pt;
+                            v.total += 1;
                             for (i, n) in NS.iter().enumerate() {
                                 if r.run >= *n {
                                     st.rtp_named[i] += 1;
@@ -462,6 +543,76 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("N={n}: flux confirmes {c} dont < 30 paquets {tiny}");
     }
     println!("flux candidats au total : {}", st.rtp_streams.len());
+
+    println!(
+        "\n=== Contraintes en plus de N (trames nommees / dont sur ports suspects 3389, 7001, 443) ==="
+    );
+    print!("{:<22}", "variante");
+    for n in NS {
+        print!(" | N={n:<2}      ");
+    }
+    println!();
+    for (vi, (name, ..)) in VARIANTS.iter().enumerate() {
+        print!("{name:<22}");
+        for ni in 0..NS.len() {
+            print!(" | {:>6}/{:<4}", st.var_named[vi][ni], st.var_susp[vi][ni]);
+        }
+        println!();
+    }
+    println!("\n=== Confirmation collante (un flux confirme le reste) ===");
+    for (vi, (name, ..)) in VARIANTS.iter().enumerate() {
+        print!("{name:<22}");
+        for (n, named) in NS.iter().zip(st.var_sticky[vi]) {
+            print!(" | N={n:<2} {named:>6}");
+        }
+        println!();
+    }
+    println!("\nflux ou l'horodatage recule a numero de sequence consecutif (N=5) :");
+    let mut tb: Vec<_> = st
+        .var_streams
+        .iter()
+        .filter(|(_, v)| v.ts_back > 0)
+        .collect();
+    tb.sort_by_key(|(_, v)| std::cmp::Reverse(v.named5[0] - v.named5[2]));
+    for ((f, _, ssrc), v) in tb.iter().take(12) {
+        println!(
+            "   {f} {}-{} ssrc={ssrc:08x} n={} reculs={} nommes base={} +ts={} +PT={} {}",
+            v.ports.0,
+            v.ports.1,
+            v.total,
+            v.ts_back,
+            v.named5[0],
+            v.named5[2],
+            v.named5[1],
+            v.first
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+        );
+    }
+    println!("\nflux confirmes a N=5, par variante, et flux de la base perdus :");
+    for (vi, (name, ..)) in VARIANTS.iter().enumerate().skip(1) {
+        let lost: Vec<_> = st
+            .var_streams
+            .iter()
+            .filter(|(_, v)| v.max_run[0] >= 5 && v.max_run[vi] < 5)
+            .collect();
+        let kept = st
+            .var_streams
+            .values()
+            .filter(|v| v.max_run[vi] >= 5)
+            .count();
+        println!(
+            "  {name}: {kept} flux confirmes, {} perdus par rapport a la base",
+            lost.len()
+        );
+        for ((f, _, ssrc), v) in lost.iter().take(8) {
+            println!(
+                "     perdu : {f} {}-{} ssrc={ssrc:08x} n={} runmax base={} variante={}",
+                v.ports.0, v.ports.1, v.total, v.max_run[0], v.max_run[vi]
+            );
+        }
+    }
     println!(
         "temps : parse seul {:.2}s, parse + suivi {:.2}s (+{:.0} %)",
         t_parse,
