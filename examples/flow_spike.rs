@@ -5,7 +5,6 @@
 use packet_parser::{LinkType, parse};
 use pcap_file::pcap::PcapReader;
 use pcap_file::pcapng::{Block, PcapNgReader};
-use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -178,7 +177,6 @@ fn read_pcap(reader: BufReader<File>, on_packet: &mut impl FnMut(LinkType, &[u8]
     outcome
 }
 
-
 use packet_parser::{ApplicationProtocol, PacketFlow, TransportDetails, TransportProtocol};
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -203,7 +201,11 @@ fn key_of(flow: &PacketFlow<'_>) -> Option<(Key, u8)> {
     let x = (s, t.source_port?);
     let y = (d, t.destination_port?);
     // Cle bidirectionnelle : les deux sens de la conversation partagent l'entree.
-    Some(if x <= y { (Key { a: x, b: y, tcp }, 0) } else { (Key { a: y, b: x, tcp }, 1) })
+    Some(if x <= y {
+        (Key { a: x, b: y, tcp }, 0)
+    } else {
+        (Key { a: y, b: x, tcp }, 1)
+    })
 }
 
 #[derive(Default)]
@@ -269,9 +271,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         for (lt, b) in &pk {
             st.frames += 1;
             let Ok(flow) = parse(*lt, b) else { continue };
-            let Some(t) = flow.transport.as_ref() else { continue };
+            let Some(t) = flow.transport.as_ref() else {
+                continue;
+            };
             let payload_len = t.payload.map_or(0, |p| p.len());
-            let Some((key, _dir)) = key_of(&flow) else { continue };
+            let Some((key, _dir)) = key_of(&flow) else {
+                continue;
+            };
             seen.insert(key);
             peak_noevict = peak_noevict.max(seen.len());
             let label = flow.application.as_ref().map(|a| a.protocol);
@@ -308,7 +314,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             st.rtp_candidates += 1;
                             let seq = u16::from_be_bytes([p[2], p[3]]);
                             let ssrc = u32::from_be_bytes([p[8], p[9], p[10], p[11]]);
-                            let r = st.rtp_streams.entry((fname.clone(), key, ssrc)).or_default();
+                            let r = st
+                                .rtp_streams
+                                .entry((fname.clone(), key, ssrc))
+                                .or_default();
                             if r.total > 0 && seq == r.last_seq.wrapping_add(1) {
                                 r.run += 1;
                             } else {
@@ -347,7 +356,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
             }
-            if rst || (fin && { entry.fins += 1; entry.fins >= 2 }) {
+            if rst
+                || (fin && {
+                    entry.fins += 1;
+                    entry.fins >= 2
+                })
+            {
                 table.remove(&key);
             }
             st.peak_live_evict = st.peak_live_evict.max(table.len());
@@ -385,10 +399,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             *ports.entry(k.a.1.min(k.b.1)).or_default() += u;
         }
     }
-    println!("Unknown TCP restants : dans {never_n} conversations jamais etiquetees : {never} ; avant la 1re etiquette ou apres un SYN : {gap}");
+    println!(
+        "Unknown TCP restants : dans {never_n} conversations jamais etiquetees : {never} ; avant la 1re etiquette ou apres un SYN : {gap}"
+    );
     let mut pv: Vec<_> = ports.into_iter().collect();
-    pv.sort_by(|a, b| b.1.cmp(&a.1));
-    println!("   ports (plus petit) des conversations jamais etiquetees : {:?}", &pv[..pv.len().min(12)]);
+    pv.sort_by_key(|b| std::cmp::Reverse(b.1));
+    println!(
+        "   ports (plus petit) des conversations jamais etiquetees : {:?}",
+        &pv[..pv.len().min(12)]
+    );
     println!("conversations epinglees : {}", st.pinned_flows);
     let mut c: Vec<_> = st.conflicts.iter().collect();
     c.sort_by(|a, b| b.1.cmp(a.1));
@@ -400,9 +419,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "conversations TCP/UDP simultanees (par fichier, max) : sans eviction {}  avec FIN/RST {}",
         st.peak_live_noevict, st.peak_live_evict
     );
-    println!("RTP candidats (UDP Unknown, version 2) : {}", st.rtp_candidates);
+    println!(
+        "RTP candidats (UDP Unknown, version 2) : {}",
+        st.rtp_candidates
+    );
     for (i, n) in NS.iter().enumerate() {
-        let streams = st.rtp_streams.values().filter(|r| r.run >= *n || false).count();
+        let streams = st
+            .rtp_streams
+            .values()
+            .filter(|r| r.run >= *n || false)
+            .count();
         let _ = streams;
         println!(
             "   N={n:<2} nommes {:>8}  laisses Unknown (avant confirmation) {:>8}",
@@ -411,14 +437,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     // Flux candidats : detail, pour juger les faux positifs a la main.
     let mut rows: Vec<_> = st.rtp_streams.iter().collect();
-    rows.sort_by(|a, b| b.1.total.cmp(&a.1.total));
+    rows.sort_by_key(|b| std::cmp::Reverse(b.1.total));
     println!("flux RTP candidats (fichier, ports, ssrc, paquets) :");
     for ((f, k, ssrc), r) in rows.iter().take(45) {
-        println!("   {f:<36} {}-{} ssrc={ssrc:08x} n={} maxrun={} {}", k.a.1, k.b.1, r.total, r.max_run, r.first.iter().map(|b| format!("{b:02x}")).collect::<String>());
+        println!(
+            "   {f:<36} {}-{} ssrc={ssrc:08x} n={} maxrun={} {}",
+            k.a.1,
+            k.b.1,
+            r.total,
+            r.max_run,
+            r.first
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+        );
     }
     for n in [2u32, 3, 5, 8] {
         let c = st.rtp_streams.values().filter(|r| r.max_run >= n).count();
-        let tiny = st.rtp_streams.values().filter(|r| r.max_run >= n && r.total < 30).count();
+        let tiny = st
+            .rtp_streams
+            .values()
+            .filter(|r| r.max_run >= n && r.total < 30)
+            .count();
         println!("N={n}: flux confirmes {c} dont < 30 paquets {tiny}");
     }
     println!("flux candidats au total : {}", st.rtp_streams.len());
