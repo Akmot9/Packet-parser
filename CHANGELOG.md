@@ -52,6 +52,27 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
   reserve de la marque en releve : depuis la 13.4.0 il rend
   `InvalidRecordMark`.
 
+### Change
+
+- **Sept sondes ne construisent plus le paquet qu'elles jugent** (#405) :
+  DIS (stricte et tolerante), RADIUS, RDP, Modbus/TCP (sur port et a
+  l'aveugle) et UMAS. Chacune partage son parcours avec le decodeur public,
+  qui garde les elements que la sonde laisse passer : la decision ne peut
+  pas diverger, et un test la compare au decodeur sur les payloads du
+  corpus et leurs mutations (181 757 payloads par sonde). `parse` n'alloue
+  plus rien pour ces etiquettes sur `pcaps_exemple/` : DIS (6 272 octets
+  par trame), RADIUS (373), RDP (258), Modbus/TCP, Modbus/UDP et UMAS (128)
+  passent de 1 allocation par trame a 0.
+- **Trafic non reconnu** : 0,09 allocation par trame `Unknown` avant, 0,03
+  apres (5 211 allocations sur 60 390 trames, puis 1 528). Les sondes qui
+  allouaient avant de refuser sont nommees dans #405 : la sonde DNS aveugle
+  pour les trois quarts, DIS pour 14 %. Les sections DNS ne reservent plus
+  leur place avant d'avoir lu leur premier element. Il reste a la sonde DNS
+  aveugle les messages refuses apres leur premiere question (#403).
+- **Decodeurs publics** : valeurs et erreurs inchangees. `DisPacket` ne
+  reserve plus un douzieme du datagramme en PDU, mais la place de ceux qu'il
+  lit.
+
 ### Outillage
 
 - **`tools/verbench/run.sh`** : une liste d'affinite illisible (un `taskset`

@@ -407,7 +407,7 @@ pub(super) fn probe_body(probe: ProbeId, payload: &[u8]) -> bool {
         ProbeId::Srvloc => SrvlocPacket::try_from(payload).is_ok(),
         // Les MBAP doivent paver le segment, tous en UMAS (#295).
         ProbeId::Umas => UmasPacket::is_tcp_match(payload),
-        ProbeId::ModbusTcp => ModbusTcpPacket::try_from(payload).is_ok(),
+        ProbeId::ModbusTcp => ModbusTcpPacket::is_tcp_match(payload),
         // Garde a cout constant : le decodeur lit d'abord le MBAP de tete et
         // refuse un identifiant de protocole non nul (octets 2 et 3). Sans
         // elle, tout segment TCP non reconnu payait l'entree du decodeur, son
@@ -432,18 +432,18 @@ pub(super) fn probe_body(probe: ProbeId, payload: &[u8]) -> bool {
         // La sonde aveugle exige que les PDU pavent exactement le datagramme.
         // Sur le port 3000 ou un port declare, la longueur declaree peut etre
         // fausse (#123) : lecture tolerante.
-        ProbeId::Dis => DisPacket::try_from(payload).is_ok(),
-        ProbeId::DisLenient => DisPacket::try_from_lenient(payload).is_ok(),
+        ProbeId::Dis => DisPacket::is_strict_match(payload),
+        ProbeId::DisLenient => DisPacket::is_lenient_match(payload),
         // Les trames de liaison, chacune verifiee par ses CRC, doivent paver
         // tout le segment ou datagramme.
         ProbeId::Dnp3 => Dnp3Packet::try_from(payload).is_ok(),
         // La longueur declaree couvre tout le datagramme.
-        ProbeId::Radius => RadiusPacket::try_from(payload).is_ok(),
+        ProbeId::Radius => RadiusPacket::is_match(payload),
         // La longueur BVLC couvre tout le datagramme.
         ProbeId::Bacnet => BacnetPacket::try_from(payload).is_ok(),
         // TPKT, COTP X.224 et une connexion ou un PDU MCS lisibles ; un TPKT
         // peut deborder du segment.
-        ProbeId::Rdp => RdpPacket::try_from(payload).is_ok(),
+        ProbeId::Rdp => RdpPacket::is_match(payload),
         // Un APDU peut deborder du segment.
         ProbeId::Iec104 => Iec104Packet::try_from(payload).is_ok(),
         // La longueur de l'en-tete IKE couvre tout le message. Nu (UDP 500) ou

@@ -34,7 +34,6 @@ use crate::{
         extract_pdu_type, extract_protocol_family, extract_version, validate_body_length,
     },
     errors::application::dis::DisParseError,
-    parse::application::protocols::bounded_capacity,
 };
 
 /// En-tete d'un PDU (IEEE 1278.1-2012, §6.2.66).
@@ -462,26 +461,49 @@ impl<'a> DisPacket<'a> {
     }
 
     fn parse(payload: &'a [u8]) -> Result<Self, DisParseError> {
-        let first = parse_pdu(payload)?;
-        let mut pdus = Vec::with_capacity(bounded_capacity(
-            payload.len() / DIS_HEADER_LENGTH,
-            payload.len(),
-            DIS_HEADER_LENGTH,
-        ));
-        let mut offset = first.raw.len();
-        pdus.push(first);
-        while offset < payload.len() {
-            let Ok(pdu) = parse_pdu(&payload[offset..]) else {
-                break;
-            };
-            offset += pdu.raw.len();
-            pdus.push(pdu);
-        }
+        // Un datagramme porte un PDU, parfois quelques-uns : la place vient
+        // avec le premier, pas d'apres la taille du datagramme (un douzieme
+        // de ses octets en PDU, soit 6 Ko reserves pour un PDU de 144).
+        let mut pdus = Vec::new();
+        let offset = walk_pdus(payload, |pdu| pdus.push(pdu))?;
         Ok(DisPacket {
             pdus,
             trailing: &payload[offset..],
         })
     }
+
+    /// Sonde aveugle du dispatch : la decision de [`TryFrom::try_from`],
+    /// sans rien construire (#405).
+    pub(crate) fn is_strict_match(payload: &[u8]) -> bool {
+        walk_pdus(payload, |_| {}).is_ok_and(|offset| offset == payload.len())
+    }
+
+    /// Sonde du port 3000 et de Decode As : la decision de
+    /// [`Self::try_from_lenient`], sans rien construire (#405).
+    pub(crate) fn is_lenient_match(payload: &[u8]) -> bool {
+        walk_pdus(payload, |_| {}).is_ok()
+    }
+}
+
+/// Le parcours que partagent le decodeur et les sondes : au moins un PDU,
+/// puis chaque PDU qui suit tant qu'il se lit. `keep` recoit chaque PDU ; le
+/// decodeur les garde, les sondes non. Rend l'offset du premier octet qui
+/// n'appartient a aucun PDU.
+fn walk_pdus<'a>(
+    payload: &'a [u8],
+    mut keep: impl FnMut(DisPdu<'a>),
+) -> Result<usize, DisParseError> {
+    let first = parse_pdu(payload)?;
+    let mut offset = first.raw.len();
+    keep(first);
+    while offset < payload.len() {
+        let Ok(pdu) = parse_pdu(&payload[offset..]) else {
+            break;
+        };
+        offset += pdu.raw.len();
+        keep(pdu);
+    }
+    Ok(offset)
 }
 
 fn parse_pdu(buf: &[u8]) -> Result<DisPdu<'_>, DisParseError> {
