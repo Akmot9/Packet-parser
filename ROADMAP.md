@@ -89,9 +89,12 @@ et wiki Wireshark) et un oracle tshark de 409 messages. Sur le corpus prive,
 d'etat.
 
 Reste sans nom sur ce corpus, parmi les standards : le trafic d'UDP 5405,
-chiffre, puis DEC MOP, moins de 0,1 % des trames. EAPOL (IEEE 802.1X,
+chiffre. EAPOL (IEEE 802.1X,
 EtherType `0x888E`, #394) se decode depuis dans la couche internet :
-`EapolFrame`, en-tete EAP a la demande, oracle tshark de 229 trames. Reste
+`EapolFrame`, en-tete EAP a la demande, oracle tshark de 229 trames. DEC MOP
+(EtherTypes `0x6001` et `0x6002`, #395) aussi : `MopMessage`, champs du
+System ID, golden de 12 trames fige sur la lecture des specifications de
+DEC, faute de dissecteur dans Wireshark. Reste
 ouvert :
 #364 (nommer les flux RTP sans faux positif) et #375 (benchmark public
 contre etherparse et pnet). Hors de ce depot : le livre, encore en 13.3.0,

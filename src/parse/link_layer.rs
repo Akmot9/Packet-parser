@@ -36,6 +36,12 @@ pub enum NetworkProtocol {
     Lldp,
     /// EAPOL (IEEE 802.1X) directly over Ethernet, EtherType `0x888E`.
     Eapol,
+    /// DEC MOP Dump/Load (DECnet Phase IV) directly over Ethernet, EtherType
+    /// `0x6001`.
+    MopDumpLoad,
+    /// DEC MOP Remote Console (DECnet Phase IV) directly over Ethernet,
+    /// EtherType `0x6002`.
+    MopRemoteConsole,
 }
 
 impl NetworkProtocol {
@@ -50,6 +56,8 @@ impl NetworkProtocol {
             0x88b8 => Self::Goose,
             0x88cc => Self::Lldp,
             0x888e => Self::Eapol,
+            0x6001 => Self::MopDumpLoad,
+            0x6002 => Self::MopRemoteConsole,
             other => Self::Other(other),
         }
     }
@@ -67,6 +75,8 @@ impl fmt::Display for NetworkProtocol {
             Self::Goose => f.write_str("GOOSE"),
             Self::Lldp => f.write_str("LLDP"),
             Self::Eapol => f.write_str("EAPOL"),
+            Self::MopDumpLoad => f.write_str("MOP Dump/Load"),
+            Self::MopRemoteConsole => f.write_str("MOP Remote Console"),
         }
     }
 }

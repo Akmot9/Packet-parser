@@ -43,6 +43,8 @@ impl Ethertype {
             0x8819 => Some("CobraNet"),
             0x8902 => Some("cfm"),
             0x888E => Some("EAPOL"),
+            0x6001 => Some("DEC MOP Dump/Load"),
+            0x6002 => Some("DEC MOP Remote Console"),
             _ => None,
         }
     }
@@ -105,6 +107,8 @@ mod tests {
             (0x8819, "CobraNet"),
             (0x8902, "cfm"),
             (0x888E, "EAPOL"),
+            (0x6001, "DEC MOP Dump/Load"),
+            (0x6002, "DEC MOP Remote Console"),
         ];
 
         for (code, expected_name) in test_cases {

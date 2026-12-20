@@ -199,6 +199,23 @@ serialized):
   EAP-Packet on demand (RFC 3748: code, identifier, length, method type of a
   Request or Response). The EAPOL-Key and MKA bodies are not decoded. Never
   probed blindly: a four-byte header proves nothing without the EtherType
+- DEC MOP (Maintenance Operations Protocol, DECnet Phase IV) directly over
+  Ethernet, EtherTypes `0x6001` (Dump/Load, `NetworkProtocol::MopDumpLoad`)
+  and `0x6002` (Remote Console, `NetworkProtocol::MopRemoteConsole`), with or
+  without a VLAN tag, decoded into `InternetDetails::Mop`: the data length
+  that the DNA Ethernet data link prefixes to the message (two bytes, low
+  byte first), the message code (the 21 codes of the MOP 3.0.0
+  specification, from a single space shared by both EtherTypes; any other
+  value is kept as `Unknown`), the borrowed body and whatever follows the
+  declared length. `MopMessage::system_id` reads a System ID (code 7): the
+  reserved byte, the receipt number and an iterator over the information
+  fields (16-bit type, 8-bit length, borrowed value), with typed accessors
+  where the specification fixes the length (maintenance version, functions
+  bitmap, hardware address, 16-bit sizes and timer, one-byte device,
+  processor and data link types). The other messages are named, not decoded.
+  Wireshark has no MOP dissector: the golden test pins a byte-by-byte reading
+  of the DEC specifications (AA-X436A-TK and AA-Y298A-TK, 1983). Never probed
+  blindly: a length and a code prove nothing without the EtherType
 
 For fragmented IPv4 packets, the crate does not perform IP reassembly. In that
 case `payload_protocol` is set to `None` so the transport layer is not parsed

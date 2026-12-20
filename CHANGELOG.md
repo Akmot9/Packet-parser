@@ -169,6 +169,51 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
   sans application : dans l'histogramme golden, seules les 92 trames des
   captures ajoutees s'ajoutent a « (sans application) » (7 571 -> 7 663).
   Cible de fuzz `parse_eapol`.
+- **DEC MOP** (Maintenance Operations Protocol, DECnet Phase IV, #395) : le
+  chargement, le vidage memoire et la console a distance d'un equipement,
+  directement sur Ethernet, n'avaient pas de nom : la trame s'arretait a la
+  couche liaison, EtherType `Unknown (0x6002)`. Des equipements reseau en
+  emettent encore un message periodique, le System ID, vers la
+  multidiffusion `AB-00-00-02-00-00`. Les deux EtherTypes sont nommes dans
+  la table (`0x6001` `DEC MOP Dump/Load`, `0x6002` `DEC MOP Remote Console`)
+  et se decodent dans la couche internet : `NetworkProtocol::MopDumpLoad`
+  et `NetworkProtocol::MopRemoteConsole`, `InternetDetails::Mop`,
+  `InternetError::MopError` (fin d'enum), sous les noms `MOP Dump/Load` et
+  `MOP Remote Console`. `parse::internet::protocols::mop::MopMessage` lit
+  la longueur des donnees (deux octets, poids faible d'abord), le code du
+  message (`MopCode`, `#[non_exhaustive]` : les 21 codes de la
+  specification ; 16, 18 et toute autre valeur sont gardes dans `Unknown`,
+  pas refuses), le corps emprunte a la trame et ce qui suit la longueur
+  annoncee. Pour un System ID (code 7), `MopMessage::system_id` rend
+  l'octet reserve, le numero de recu et un iterateur sur les champs
+  d'information (`MopInfoField` : `MopInfoType` et valeur empruntee), avec
+  des accesseurs types la ou la specification fixe la longueur
+  (`maintenance_version`, `functions`, `address`, `u16_value`, `u8_value`) ;
+  SOFTWARE ID, SYSTEM TIME et les plages « RELATED » restent des octets.
+  Les autres codes (Request ID, Boot, Counters, console, chargement) sont
+  nommes sans etre decodes. Refus (`MopParseError`) : longueur coupee,
+  nulle ou au-dela de la trame ; System ID sans ses champs fixes ; champ
+  d'information coupe ou qui deborde du message. Pas de sonde aveugle.
+  Le format vient de deux specifications de Digital Equipment Corporation,
+  relues pour tout ce qui est decode : *Maintenance Operations
+  Functional Specification* (AA-X436A-TK, 1983, MOP 3.0.0, §5 et annexes A
+  et B) et *Ethernet Data Link Functional Specification* (AA-Y298A-TK,
+  1983, §7.2), recoupees avec `mopdef.h` du `mopd` de NetBSD. Deux points
+  que la lecture des octets ne donnait pas : la longueur est un champ de la
+  liaison Ethernet de DNA, pas de MOP, et les codes sortent d'un seul
+  espace — un code designe le meme message sous les deux EtherTypes, le
+  decodeur est donc le meme. **Wireshark n'a pas de dissecteur MOP** : il
+  n'y a pas d'oracle tshark, et `tests/mop_golden.rs` fige ce que la
+  lecture de la specification donne, octet par octet, sur les 12 System ID
+  de `The-Ultimate-PCAP.pcapng`, lue en place (tous sous `0x6002` : 2 sous
+  VLAN, 2 en Ethernet II, 8 sur une interface IEEE 802.3br) ; aucune autre
+  trame de la capture ne passe pour du MOP. Limites : aucune capture du
+  depot ne porte de `0x6001` ni d'autre code que 7, couverts par des tests
+  unitaires synthetiques ; la valeur 121 de COMMUNICATION DEVICE de ces
+  trames n'est pas dans l'annexe A de 1983 et reste un nombre. Ces trames
+  ont desormais une couche internet, toujours sans application : aucune
+  etiquette de l'histogramme golden ne bouge, aucun compteur de test non
+  plus. Cible de fuzz `parse_mop`.
 
 ### Outillage
 
