@@ -436,7 +436,7 @@ pub(super) fn probe_body(probe: ProbeId, payload: &[u8]) -> bool {
         ProbeId::DisLenient => DisPacket::is_lenient_match(payload),
         // Les trames de liaison, chacune verifiee par ses CRC, doivent paver
         // tout le segment ou datagramme.
-        ProbeId::Dnp3 => Dnp3Packet::try_from(payload).is_ok(),
+        ProbeId::Dnp3 => Dnp3Packet::is_match(payload),
         // La longueur declaree couvre tout le datagramme.
         ProbeId::Radius => RadiusPacket::is_match(payload),
         // La longueur BVLC couvre tout le datagramme.

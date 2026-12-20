@@ -3895,3 +3895,99 @@ fn cotp_probe_agrees_with_its_decoder() {
     assert!(accepted > 500_000, "{accepted} payloads acceptes");
     assert!(refused > 1_000_000, "{refused} payloads refuses");
 }
+
+/// #405, suite : la sonde DNP3 ne recopie plus les donnees utilisateur et
+/// ne garde plus les trames. Elle applique les controles du decodeur
+/// (en-tete de liaison, CRC de chaque bloc, en-tete applicatif) et doit en
+/// rendre la decision pour tout payload : ceux du corpus, leurs
+/// troncatures, leurs alterations d'un octet et leurs repetitions.
+#[test]
+fn dnp3_probe_agrees_with_its_decoder() {
+    use crate::parse::application::protocols::dnp3::Dnp3Packet;
+
+    let (mut accepted, mut refused) = (0_usize, 0_usize);
+    let mut check = |payload: &[u8]| -> bool {
+        let decoded = Dnp3Packet::try_from(payload).is_ok();
+        assert_eq!(Dnp3Packet::is_match(payload), decoded, "{payload:02x?}");
+        if decoded {
+            accepted += 1;
+        } else {
+            refused += 1;
+        }
+        decoded
+    };
+
+    check(&[]);
+    let corpus = corpus_payloads(400);
+    let mut frames = 0_usize;
+    for (index, payload) in corpus.iter().enumerate() {
+        let decoded = check(payload);
+        frames += usize::from(decoded);
+        if !decoded && index % 31 != 0 {
+            continue;
+        }
+        // Toute alteration casse un CRC : la sonde et le decodeur doivent
+        // refuser ensemble. Les troncatures, elles, tombent parfois sur une
+        // frontiere de trame et restent du DNP3.
+        let step = payload.len().div_ceil(64).max(1);
+        let mut mutated = payload.clone();
+        let positions = (0..payload.len().min(48)).chain((48..payload.len()).step_by(step));
+        for position in positions {
+            check(&payload[..position]);
+            let original = payload[position];
+            for value in [
+                original ^ 0x01,
+                original ^ 0x80,
+                0x00,
+                0xff,
+                original.wrapping_add(1),
+                original.wrapping_sub(1),
+            ] {
+                mutated[position] = value;
+                check(&mutated);
+            }
+            mutated[position] = original;
+        }
+        // Un octet de plus, puis le payload deux fois de suite.
+        mutated.push(0);
+        check(&mutated);
+        mutated.pop();
+        mutated.extend_from_slice(payload);
+        check(&mutated);
+    }
+    if corpus.is_empty() {
+        return;
+    }
+    // Le corpus est bien celui du depot.
+    assert!(frames > 150, "{frames} trames DNP3");
+    let mut synthetic = 0_usize;
+
+    // Octets synthetiques, CRC justes : une alteration du corpus casse un
+    // CRC avant d'atteindre l'en-tete applicatif. Ici chaque trame passe la
+    // liaison, et c'est l'en-tete applicatif qui decide : toutes les
+    // longueurs de donnees utilisateur de 0 a 20, un octet de transport avec
+    // et sans FIR, et les 256 codes de fonction, requetes et reponses.
+    use crate::checks::application::dnp3::crc16;
+    for user_len in 0..=20_u8 {
+        for transport in [0x00, 0x40, 0x80, 0xc0, 0xff] {
+            for function_code in 0..=u8::MAX {
+                let mut user_data = vec![transport, 0xc0, function_code, 0x00, 0x00];
+                user_data.resize(usize::from(user_len).max(5), 0x01);
+                user_data.truncate(usize::from(user_len));
+                let mut frame = vec![0x05, 0x64, 5 + user_len, 0x44, 0x01, 0x00, 0x02, 0x00];
+                frame.extend(crc16(&frame).to_le_bytes());
+                for block in user_data.chunks(16) {
+                    frame.extend_from_slice(block);
+                    frame.extend(crc16(block).to_le_bytes());
+                }
+                synthetic += usize::from(check(&frame));
+            }
+        }
+    }
+    assert!(accepted > 3_000, "{accepted} payloads acceptes");
+    assert!(
+        synthetic > 10_000,
+        "{synthetic} trames synthetiques acceptees"
+    );
+    assert!(refused > 200_000, "{refused} payloads refuses");
+}

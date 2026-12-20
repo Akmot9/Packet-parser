@@ -54,6 +54,16 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
 
 ### Change
 
+- **La sonde DNP3 ne recopie plus les donnees utilisateur** (#405, fin).
+  Elle applique les controles du decodeur, en-tete de liaison, CRC de
+  chaque bloc et en-tete applicatif, par les memes fonctions
+  (`split_link_frame`, `for_each_block`, `application_header`), sans le
+  `Vec` de donnees ni celui des trames. Sur `pcaps_exemple/` : 516
+  allocations pour 218 trames avant, 0 apres ; le corpus entier passe de
+  2 314 allocations a 1 798. `Dnp3Packet` rend les memes valeurs et les
+  memes erreurs. Ce que les sondes allouent encore sur ce corpus, mesure
+  et laisse : FTP 94, SMTP 25, GIOP 16, PostgreSQL 13, et 61 sur des
+  trames `Unknown` (HTTP pour 55), soit 209 allocations.
 - **La sonde COTP sous TPKT ne garde plus les parametres** (#404, suite).
   Le decodage d'un en-tete est generique sur l'endroit ou vont ses
   parametres : `CotpHeader::from_bytes` les garde dans son `Vec`, la sonde
