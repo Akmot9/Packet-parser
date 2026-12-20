@@ -29,6 +29,15 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
   i686-unknown-linux-musl`, puis la meme commande avec
   `RUSTFLAGS="-C linker=rust-lld -C link-self-contained=yes"`.
 
+### Securite
+
+- **`serde_json` 1.0.157** dans `Cargo.lock` et dans ceux de `plugin/`,
+  `benches/`, `tools/lab/` et `tools/compare/`, pour RUSTSEC-2026-0649,
+  RUSTSEC-2026-0650 et RUSTSEC-2026-0659. `cargo audit` et `cargo deny`
+  etaient rouges sur `main` depuis le 2026-12-07. `serde_json` n'est
+  qu'une dependance de developpement de la crate (ses tests) : aucun
+  utilisateur de la crate publiee n'etait expose.
+
 ### Outillage
 
 - **`tools/verbench` : releve refait jusqu'a la 13.4.1**, et avec lui
