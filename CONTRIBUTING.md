@@ -27,6 +27,8 @@ CI already runs these on every PR ([`ci.yml`](.github/workflows/ci.yml),
 - `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, on the latest stable;
 - `cargo test --workspace --all-features --locked`, and the crate tests on macOS;
 - `cargo check -p packet_parser --all-features --all-targets --locked` on 1.88, the MSRV;
+- the crate tests on a 32-bit target, `i686-unknown-linux-musl` (job `i686`, #399): a length read
+  from the wire and added as a `usize` overflows there and nowhere else;
 - `cargo semver-checks` against the latest crates.io version (job `semver`, #213);
 - the bench of `parse` on the corpus builds and runs ([`bench.yml`](.github/workflows/bench.yml), #214; measured by
   CodSpeed in simulation mode on every push to `main` and every pull request):

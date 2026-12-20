@@ -12,6 +12,10 @@
 //! [`GiopPacket::truncated`] ; ses champs d'en-tete, presents dans le premier
 //! segment, restent decodes. Les segments suivants, sans magic, ne sont pas
 //! reconnaissables sans etat.
+//!
+//! Le resultat ne depend pas de la largeur du pointeur : une taille declaree
+//! que `usize` ne peut pas porter sur une cible 32 bits (`0xFFFFFFF4` a
+//! `0xFFFFFFFF`, en-tete compris) donne un message tronque, comme en 64 bits.
 
 use std::convert::TryFrom;
 
@@ -263,11 +267,11 @@ impl<'a> TryFrom<&'a [u8]> for GiopPacket<'a> {
     /// porte plusieurs, voir [`giop_messages`].
     fn try_from(buf: &'a [u8]) -> Result<Self, Self::Error> {
         let header = GiopHeader::try_from(buf)?;
-        // Sur cible 32 bits, HEADER_LEN + message_length (jusqu'à u32::MAX)
-        // peut déborder usize : checked_add avec repli sur InvalidSize.
-        let total_needed = GiopHeader::HEADER_LEN
-            .checked_add(header.message_length as usize)
-            .ok_or(GiopParseError::InvalidSize)?;
+        // Sur cible 32 bits, HEADER_LEN + message_length (jusqu'a u32::MAX)
+        // deborde usize pour les douze tailles 0xFFFFFFF4..=0xFFFFFFFF.
+        // L'addition sature : aucun buffer n'atteint usize::MAX, le message
+        // sort donc tronque, comme en 64 bits ou l'addition tient (#401).
+        let total_needed = GiopHeader::HEADER_LEN.saturating_add(header.message_length as usize);
 
         // Un message GIOP deborde couramment de son segment TCP (8 Ko de
         // body pour 1460 octets de MSS sur la trame 41 de
@@ -579,6 +583,26 @@ mod tests {
             GiopPacket::try_from(&bytes[..GiopHeader::HEADER_LEN - 1]),
             Err(GiopParseError::InvalidSize)
         ));
+    }
+
+    /// Les douze tailles dont la somme avec l'en-tete deborde un `usize` de
+    /// 32 bits : le message est accepte tronque quelle que soit la largeur
+    /// du pointeur (#401). Avant, le 32 bits rendait `InvalidSize`.
+    #[test]
+    fn test_full_message_length_is_truncated_on_every_pointer_width() {
+        for message_length in 0xFFFF_FFF4..=u32::MAX {
+            let mut bytes = build_giop_header(0, message_length);
+            bytes.extend_from_slice(&[0xAB; 20]);
+
+            let packet = GiopPacket::try_from(bytes.as_slice())
+                .unwrap_or_else(|e| panic!("taille {message_length:#x} refusee : {e:?}"));
+            assert_eq!(packet.header.message_length, message_length);
+            assert!(packet.truncated, "taille {message_length:#x}");
+            assert_eq!(packet.consumed, bytes.len(), "taille {message_length:#x}");
+
+            // L'iterateur rend ce message, puis s'arrete : il est tronque.
+            assert_eq!(giop_messages(&bytes).count(), 1);
+        }
     }
 
     #[test]

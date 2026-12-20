@@ -23,11 +23,13 @@ verification sont au CHANGELOG.
 **Cibles 32 bits.** Deux decodeurs additionnaient en `usize` une longueur
 declaree de 32 bits : avec les controles de debordement, `parse` paniquait
 sur un segment TCP de cinq octets (PostgreSQL) et sur un segment NMF de
-neuf octets. Les deux additions saturent. La suite de tests passe sur
-`i686-unknown-linux-gnu`, que la CI ne teste pas encore (#399).
+neuf octets. Les deux additions saturent. GIOP, lui, ne paniquait pas mais
+refusait en 32 bits douze tailles qu'il acceptait tronquees en 64 bits : son
+addition sature aussi (~~#401~~, fait, non publie). La suite de tests tourne
+a chaque PR sur `i686-unknown-linux-musl` (~~#399~~, fait : job `i686` de la
+CI).
 
-Reste ouvert apres cette revue : #399 (job 32 bits dans la CI), #400 (copie
-finale du `PacketFlow`), #401 (GIOP en 32 et 64 bits), #402
+Reste ouvert apres cette revue : #400 (copie finale du `PacketFlow`), #402
 (`docs/benchmark-l2-l4.md` a refaire sur la machine du premier releve),
 #403 et #404 (sondes DNS et S7Comm sans decodage), #405 (autres decodeurs
 qui allouent en tant que sondes) ; et toujours #364 (nommer les flux RTP
