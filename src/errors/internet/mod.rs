@@ -6,6 +6,7 @@
 use arp::ArpError;
 use thiserror::Error;
 pub mod arp;
+pub mod eapol;
 pub mod goose;
 pub mod ipv4;
 pub mod ipv6;
@@ -62,4 +63,8 @@ pub enum InternetError {
     /// Error related to LLDP parsing on EtherType 0x88CC
     #[error("LLDP error: {0}")]
     LldpError(#[from] lldp::LldpParseError),
+
+    /// Error related to EAPOL parsing on EtherType 0x888E
+    #[error("EAPOL error: {0}")]
+    EapolError(#[from] eapol::EapolParseError),
 }
