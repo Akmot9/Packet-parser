@@ -36,7 +36,7 @@ next layers as `None` when parsing cannot safely continue.
 
 ```toml
 [dependencies]
-packet_parser = "13.4.1"
+packet_parser = "13.5.0"
 hex = "0.4" # only to decode the hexadecimal dump of the example below
 ```
 
