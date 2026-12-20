@@ -54,6 +54,17 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
 
 ### Change
 
+- **La sonde S7Comm ne construit plus le paquet** (#404). `parse` ne garde
+  d'une trame S7Comm que son etiquette ; la sonde decodait pourtant TPKT,
+  COTP, l'en-tete S7 et les items de parametre dans un `S7CommPacket`, puis
+  le jetait. Le decodeur public et la sonde partagent maintenant un seul
+  parcours, generique sur un puits : le decodeur garde les items, la sonde
+  non. Sur `pcaps_exemple/`, les 105 205 trames S7Comm passent de 52 458
+  allocations a 0 (0,50 par trame, 75 octets), et le corpus entier de
+  140 219 a 87 761. `frame/s7comm` du bench : 77,7 ns avant, 74,6 ns apres,
+  meme machine, meme coeur ; `corpus/subset` ne bouge pas (72,6 et 72,9 µs).
+  Le decodeur public rend les memes valeurs et les memes erreurs. La sonde
+  COTP (264 trames, une allocation chacune) n'est pas traitee.
 - **Sept sondes ne construisent plus le paquet qu'elles jugent** (#405) :
   DIS (stricte et tolerante), RADIUS, RDP, Modbus/TCP (sur port et a
   l'aveugle) et UMAS. Chacune partage son parcours avec le decodeur public,

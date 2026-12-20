@@ -3363,3 +3363,76 @@ fn allocation_free_probes_agree_with_their_decoders() {
         assert!(refused > 100_000, "{name} : {refused} payloads refuses");
     }
 }
+
+/// #404 : la sonde S7Comm ne construit plus le paquet. Elle partage son
+/// parcours avec `S7CommPacket::try_from` et doit en rendre la decision
+/// pour tout payload : ceux du corpus (dont les captures de
+/// `protocols/s7comm/`), leurs troncatures, leurs alterations d'un octet et
+/// leurs repetitions.
+#[test]
+fn s7comm_probe_agrees_with_its_decoder() {
+    use crate::parse::application::protocols::s7comm::S7CommPacket;
+
+    let (mut accepted, mut refused) = (0_usize, 0_usize);
+    let mut check = |payload: &[u8]| -> bool {
+        let decoded = S7CommPacket::try_from(payload).is_ok();
+        assert_eq!(
+            S7CommPacket::is_tcp_match(payload),
+            decoded,
+            "{payload:02x?}"
+        );
+        if decoded {
+            accepted += 1;
+        } else {
+            refused += 1;
+        }
+        decoded
+    };
+
+    check(&[]);
+    let corpus = corpus_payloads(400);
+    let mut frames = 0_usize;
+    for (index, payload) in corpus.iter().enumerate() {
+        // Les variantes de tout payload S7Comm, et d'un autre sur trente et
+        // un. Chaque octet des 40 premiers, ou vivent TPKT, COTP, l'en-tete
+        // S7 et le debut des parametres ; au-dela, des positions espacees.
+        let decoded = check(payload);
+        frames += usize::from(decoded);
+        if !decoded && index % 31 != 0 {
+            continue;
+        }
+        let step = payload.len().div_ceil(64).max(1);
+        let mut mutated = payload.clone();
+        let positions = (0..payload.len().min(40)).chain((40..payload.len()).step_by(step));
+        for position in positions {
+            check(&payload[..position]);
+            let original = payload[position];
+            for value in [
+                original ^ 0x01,
+                original ^ 0x80,
+                0x00,
+                0xff,
+                original.wrapping_add(1),
+                original.wrapping_sub(1),
+            ] {
+                mutated[position] = value;
+                check(&mutated);
+            }
+            mutated[position] = original;
+        }
+        // Un octet de plus, puis le payload deux fois de suite.
+        mutated.push(0);
+        check(&mutated);
+        mutated.pop();
+        mutated.extend_from_slice(payload);
+        check(&mutated);
+    }
+    if corpus.is_empty() {
+        return;
+    }
+    // Le corpus est bien celui du depot, et les variantes exercent les deux
+    // decisions.
+    assert!(frames > 500, "{frames} trames S7Comm");
+    assert!(accepted > 50_000, "{accepted} payloads acceptes");
+    assert!(refused > 200_000, "{refused} payloads refuses");
+}

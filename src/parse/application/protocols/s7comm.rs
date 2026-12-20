@@ -335,6 +335,36 @@ impl<'a> S7CommPacket<'a> {
     /// assert_eq!(packet.s7_header.rosctr, 0x03);
     /// ```
     fn parse(packet: &'a [u8]) -> Result<Self, S7CommParseError> {
+        let mut items = Vec::new();
+        let walked = Self::walk(packet, &mut items)?;
+        Ok(S7CommPacket {
+            tpkt: walked.tpkt,
+            cotp: walked.cotp,
+            s7_header: walked.s7_header,
+            parameter: S7Parameter {
+                function: walked.function,
+                items,
+                item_count: walked.item_count,
+                raw: walked.parameter,
+            },
+            payload: walked.payload,
+        })
+    }
+
+    /// Sonde du dispatch : la decision de [`TryFrom::try_from`], sans rien
+    /// construire (#404). `parse` ne garde d'une trame S7Comm que son
+    /// etiquette.
+    pub(crate) fn is_tcp_match(packet: &'a [u8]) -> bool {
+        Self::walk(packet, &mut Discard).is_ok()
+    }
+
+    /// Le parcours que partagent le decodeur et la sonde : tout ce que lit
+    /// et verifie le decodeur, dans le meme ordre. Les items de parametre
+    /// vont au puits ; le decodeur les garde, la sonde non.
+    fn walk<S: ItemSink<'a>>(
+        packet: &'a [u8],
+        items: &mut S,
+    ) -> Result<Walked<'a>, S7CommParseError> {
         // Canonical linear sequence: pre-check, checked extraction in wire
         // order, cross-field validation, then zero-copy construction.
         validate_min_size(packet.len(), Self::MIN_SIZE)?;
@@ -371,15 +401,12 @@ impl<'a> S7CommPacket<'a> {
         validate_data_length(data_end, tpkt_end)?;
         validate_section_lengths(data_end, tpkt_end)?;
 
-        let parameter = if s7_header.parameter_length > 0 {
-            Self::parse_parameter(&tpkt_packet[param_start..param_end], s7_header.rosctr)?
+        let (parameter, function, item_count) = if s7_header.parameter_length > 0 {
+            let data = &tpkt_packet[param_start..param_end];
+            let (function, item_count) = Self::walk_parameter(data, s7_header.rosctr, items)?;
+            (data, function, item_count)
         } else {
-            S7Parameter {
-                function: 0,
-                items: Vec::new(),
-                item_count: None,
-                raw: &tpkt_packet[param_start..param_start],
-            }
+            (&tpkt_packet[param_start..param_start], 0, None)
         };
 
         let payload = if s7_header.data_length > 0 {
@@ -388,27 +415,33 @@ impl<'a> S7CommPacket<'a> {
             None
         };
 
-        Ok(S7CommPacket {
+        Ok(Walked {
             tpkt,
             cotp,
             s7_header,
+            function,
+            item_count,
             parameter,
             payload,
         })
     }
 
-    /// Parses the S7 parameter section of the packet.
+    /// Walks the S7 parameter section of the packet.
     ///
-    /// This is a helper function used internally by `try_from` to parse
-    /// the parameter section of an S7Comm packet.
+    /// Shared by the decoder and the probe: every check of the parameter
+    /// section, the items going to the sink.
     ///
     /// # Arguments
     /// * `data` - The parameter section bytes to parse
     ///
     /// # Returns
-    /// * `Ok(S7Parameter)` if parsing was successful
+    /// * `Ok((function, item_count))` if the section is valid
     /// * `Err(S7CommParseError)` if the parameter data is invalid
-    fn parse_parameter(data: &'a [u8], rosctr: u8) -> Result<S7Parameter<'a>, S7CommParseError> {
+    fn walk_parameter<S: ItemSink<'a>>(
+        data: &'a [u8],
+        rosctr: u8,
+        items: &mut S,
+    ) -> Result<(u8, Option<u8>), S7CommParseError> {
         validate_parameter_data_not_empty(data)?;
 
         let function = data[0];
@@ -418,29 +451,19 @@ impl<'a> S7CommPacket<'a> {
         // ACK-Data parameters contain function + item count, while the
         // returned values stay in the data section.
         if !matches!(function, 0x04 | 0x05) || !matches!(rosctr, 0x01 | 0x03) {
-            return Ok(S7Parameter {
-                function,
-                items: Vec::new(),
-                item_count: None,
-                raw: data,
-            });
+            return Ok((function, None));
         }
 
         let item_count = extract_parameter_item_count(data)?;
 
         if rosctr == 0x03 {
             validate_parameter_items_consumed(2, data.len())?;
-            return Ok(S7Parameter {
-                function,
-                items: Vec::new(),
-                item_count: Some(item_count),
-                raw: data,
-            });
+            return Ok((function, Some(item_count)));
         }
 
         let count = usize::from(item_count);
         let remaining = data.len().saturating_sub(2);
-        let mut items = Vec::with_capacity(bounded_capacity(count, remaining, 2));
+        items.reserve(bounded_capacity(count, remaining, 2));
         let mut offset = 2;
 
         for item_index in 0..count {
@@ -458,13 +481,46 @@ impl<'a> S7CommPacket<'a> {
 
         validate_parameter_items_consumed(offset, data.len())?;
 
-        Ok(S7Parameter {
-            function,
-            items,
-            item_count: Some(item_count),
-            raw: data,
-        })
+        Ok((function, Some(item_count)))
     }
+}
+
+/// Ce que le parcours a lu d'une trame, hors des items de parametre.
+struct Walked<'a> {
+    tpkt: TpktHeader,
+    cotp: CotpHeader,
+    s7_header: S7Header,
+    function: u8,
+    item_count: Option<u8>,
+    /// La section de parametres, vide si l'en-tete n'en annonce pas.
+    parameter: &'a [u8],
+    payload: Option<&'a [u8]>,
+}
+
+/// Ou vont les items de parametre : le decodeur les garde, la sonde non.
+trait ItemSink<'a> {
+    /// Le nombre d'items a venir, borne par les octets presents.
+    fn reserve(&mut self, items: usize);
+    fn push(&mut self, item: S7ParameterItem<'a>);
+}
+
+impl<'a> ItemSink<'a> for Vec<S7ParameterItem<'a>> {
+    fn reserve(&mut self, items: usize) {
+        self.reserve_exact(items);
+    }
+
+    fn push(&mut self, item: S7ParameterItem<'a>) {
+        Vec::push(self, item);
+    }
+}
+
+/// Le puits de la sonde.
+struct Discard;
+
+impl<'a> ItemSink<'a> for Discard {
+    fn reserve(&mut self, _items: usize) {}
+
+    fn push(&mut self, _item: S7ParameterItem<'a>) {}
 }
 
 impl<'a> TryFrom<&'a [u8]> for S7CommPacket<'a> {
