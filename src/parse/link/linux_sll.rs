@@ -119,6 +119,8 @@ mod tests {
             (0x88b8, NetworkProtocol::Goose),
             (0x88cc, NetworkProtocol::Lldp),
             (0x888e, NetworkProtocol::Eapol),
+            (0x6001, NetworkProtocol::MopDumpLoad),
+            (0x6002, NetworkProtocol::MopRemoteConsole),
             (0x893a, NetworkProtocol::Other(0x893a)),
             (0x0004, NetworkProtocol::Other(0x0004)),
         ] {

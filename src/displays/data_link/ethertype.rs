@@ -45,6 +45,8 @@ mod tests {
             (0x8819, "0x8819 (CobraNet)"),
             (0x8902, "0x8902 (cfm)"),
             (0x888E, "0x888E (EAPOL)"),
+            (0x6001, "0x6001 (DEC MOP Dump/Load)"),
+            (0x6002, "0x6002 (DEC MOP Remote Console)"),
             (0xFFFF, "0xFFFF (Unknown (0xFFFF))"), // Updated to show hex value for unknown
         ];
 

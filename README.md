@@ -114,7 +114,7 @@ on anything else; it is kept for compatibility only.
 - **Data link**: Ethernet II, VLAN 802.1Q, PPPoE session, STP, Linux cooked
   capture, RAW IP, BSD loopback.
 - **Internet**: IPv4, IPv6, ARP, and directly over Ethernet: PROFINET, PTP,
-  GOOSE, LLDP, EAPOL.
+  GOOSE, LLDP, EAPOL, DEC MOP.
 - **Transport**: TCP, UDP, ICMPv4, ICMPv6, ESP.
 - **Application**, 56 labels: AMS, ASTERIX, BACnet/IP, Bitcoin, COTP,
   DCE/RPC, DHCP, DHCPv6, DIS, DNP3, DNS, ESP, EtherNet/IP, FTP, GIOP, HTTP,
