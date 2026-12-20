@@ -145,6 +145,11 @@ As done for 11.7.0, 11.8.0, 11.8.1, 11.8.2, 12.0.0, 12.1.0, 13.0.0, 13.1.0, 13.1
   check-run shows them: `gh api repos/Akmot9/Packet-parser/pulls/<n>/comments`.
   Each finding is fixed in the PR, or answered there with the reason it is
   declined (#383).
+- The automated review runs once, when the PR opens. A commit pushed after
+  it, to answer its findings or for any other reason, has been read by nobody
+  but its author. Before merging, either ask for a new review on the PR, or
+  re-read the commit by hand (`git show <sha>`) and say so in a PR comment that
+  names the commit and what was checked (#397).
 
 ## Capture corpus
 

@@ -58,8 +58,10 @@ pub enum KerberosError {
     #[error("Kerberos msg-type is not the INTEGER {expected} of the tag of the message")]
     MessageTypeMismatch { expected: u8 },
 
-    /// Over TCP, the four bytes before the message are its length, with a
-    /// high bit that is reserved and null (RFC 4120 §7.2.2).
+    /// Over TCP, the four bytes before the message are its length
+    /// (RFC 4120 §7.2.2): this record mark and the length of the message
+    /// disagree. A mark whose reserved high bit is set is an
+    /// [`InvalidRecordMark`](Self::InvalidRecordMark) instead.
     #[error("Kerberos record of {record} bytes holds a message of {message} bytes")]
     RecordLengthMismatch { record: u32, message: usize },
 
