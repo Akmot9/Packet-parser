@@ -6,6 +6,29 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
 
 ## [Non publie]
 
+### Corrige
+
+- **GIOP : une taille de message pleine donne le meme resultat en 32 et en
+  64 bits** (#401). Pour les douze tailles declarees de `0xFFFFFFF4` a
+  `0xFFFFFFFF`, la somme avec les 12 octets d'en-tete deborde un `usize` de
+  32 bits : `GiopPacket::try_from` rendait alors `InvalidSize` et le payload
+  sortait `Unknown`, quand une cible 64 bits l'acceptait tronque et
+  l'etiquetait `GIOP`. L'addition sature, comme pour PostgreSQL et NMF
+  depuis la 13.4.1 : le message est accepte tronque sur les deux largeurs.
+  Rien ne change sur une cible 64 bits.
+
+### Infrastructure
+
+- **CI : les tests tournent aussi sur une cible 32 bits** (#399), a chaque
+  PR, dans le job `i686` : `cargo test -p packet_parser --target
+  i686-unknown-linux-musl --all-features --locked`, lie par `rust-lld` sans
+  paquet systeme. Aucun job ne compilait une cible 32 bits, alors que quatre
+  decodeurs y ont deja deborde sur une longueur lue sur le fil (DNP3,
+  PostgreSQL, NMF, GIOP). Le profil de test garde `overflow-checks` : un
+  debordement y panique. Pour le lancer en local : `rustup target add
+  i686-unknown-linux-musl`, puis la meme commande avec
+  `RUSTFLAGS="-C linker=rust-lld -C link-self-contained=yes"`.
+
 ### Outillage
 
 - **`tools/verbench` : releve refait jusqu'a la 13.4.1**, et avec lui
