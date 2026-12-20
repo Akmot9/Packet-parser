@@ -83,7 +83,12 @@ fn exercise(data: &[u8]) {
                 assert_eq!(header.identifier, frame.body[1]);
                 let length = usize::from(header.length);
                 assert!(length <= frame.body.len());
-                let typed = matches!(header.code, EapCode::Request | EapCode::Response);
+                // Request et Response (RFC 3748), Initiate et Finish
+                // (RFC 6696 §5.3) portent un octet de type.
+                let typed = matches!(
+                    header.code,
+                    EapCode::Request | EapCode::Response | EapCode::Initiate | EapCode::Finish
+                );
                 assert_eq!(header.method_type.is_some(), typed);
                 assert_eq!(4 + usize::from(typed) + header.data.len(), length);
                 assert!(inside(frame.body, header.data));

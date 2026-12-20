@@ -116,8 +116,9 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
   refus (`EapolParseError`) : moins de quatre octets, et un corps annonce
   au-dela de la trame, qui font une couche internet corrompue. Pour un
   EAPOL-EAP, `EapolFrame::eap` lit a la demande l'en-tete EAP de la
-  RFC 3748 (`EapHeader` : `EapCode`, identifiant, longueur, type de methode
-  d'une requete ou d'une reponse, donnees empruntees) ; les corps
+  RFC 3748 (`EapHeader` : `EapCode`, identifiant, longueur, octet de type
+  d'une requete ou d'une reponse, et d'un Initiate ou d'un Finish de la
+  RFC 6696, donnees empruntees) ; les corps
   d'EAPOL-Key et d'EAPOL-MKA restent des octets. EAPOL n'est pas sonde a
   l'aveugle par `Internet::try_from` : quatre octets d'en-tete ne prouvent
   rien sans l'EtherType. Parite avec tshark 4.6.10 sur les 229 trames EAPOL

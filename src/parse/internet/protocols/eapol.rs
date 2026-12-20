@@ -159,7 +159,7 @@ impl From<u8> for EapCode {
 /// 0-7: "Code u8"
 /// 8-15: "Identifier u8"
 /// 16-31: "Length u16"
-/// 32-39: "Type u8 (Request, Response)"
+/// 32-39: "Type u8 (Request, Response, Initiate, Finish)"
 /// 40-63: "Type-Data (variable)"
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -170,9 +170,11 @@ pub struct EapHeader<'a> {
     pub identifier: u8,
     /// Longueur du paquet EAP, en-tete compris.
     pub length: u16,
-    /// Type de methode (registre IANA « Method Types » : 1 Identity,
-    /// 13 EAP-TLS, 21 EAP-TTLS, 25 PEAP...), que seules une requete et une
-    /// reponse portent.
+    /// L'octet de type qui suit l'en-tete, `None` pour Success, Failure et
+    /// un code hors du registre. Pour une requete et une reponse, le type de
+    /// methode (registre IANA « Method Types » : 1 Identity, 13 EAP-TLS,
+    /// 21 EAP-TTLS, 25 PEAP...). Pour Initiate et Finish, le type ERP de la
+    /// RFC 6696 §5.3 (1 Re-auth-Start, 2 Re-auth).
     pub method_type: Option<u8>,
     /// Ce qui suit l'en-tete, et le type de methode quand il y en a un,
     /// jusqu'a la longueur annoncee.
@@ -280,8 +282,8 @@ mod checks {
     }
 
     /// L'en-tete EAP d'un corps d'EAPOL-EAP : la longueur EAP couvre au
-    /// moins l'en-tete (et le type de methode d'une requete ou d'une
-    /// reponse) et ne depasse pas le corps.
+    /// moins l'en-tete (et l'octet de type des quatre codes qui en portent
+    /// un) et ne depasse pas le corps.
     pub(super) fn extract_eap_header(body: &[u8]) -> Result<EapHeader<'_>, EapolParseError> {
         let (header, _) = body.split_first_chunk::<EAP_HEADER_LENGTH>().ok_or(
             EapolParseError::TruncatedEapHeader {
@@ -291,7 +293,13 @@ mod checks {
         )?;
         let code = EapCode::from(header[0]);
         let length = u16::from_be_bytes([header[2], header[3]]);
-        let has_method_type = matches!(code, EapCode::Request | EapCode::Response);
+        // RFC 3748 §4.1 : Request et Response portent un type de methode.
+        // RFC 6696 §5.3 : Initiate et Finish portent un type ERP au meme
+        // octet. Success et Failure s'arretent a la longueur (§4.2).
+        let has_method_type = matches!(
+            code,
+            EapCode::Request | EapCode::Response | EapCode::Initiate | EapCode::Finish
+        );
         let minimum = EAP_HEADER_LENGTH + usize::from(has_method_type);
         if body.len() < minimum {
             return Err(EapolParseError::TruncatedEapHeader {
@@ -490,6 +498,36 @@ mod tests {
 
     /// Synthetique : en-tetes EAP incoherents. La trame EAPOL se decode,
     /// c'est l'accesseur qui refuse.
+    /// Octets synthetiques : aucune capture du depot ne porte d'ERP
+    /// (RFC 6696). Initiate et Finish ont un octet de type, comme Request
+    /// et Response ; sans lui, le paquet est trop court.
+    #[test]
+    fn test_erp_codes_carry_a_type_byte() {
+        for (code, expected) in [(5, EapCode::Initiate), (6, EapCode::Finish)] {
+            // EAPOL v2, EAP-Packet, corps de 6 octets : code, identifiant
+            // 7, longueur 6, type 2 (Re-auth), un octet de drapeaux.
+            let frame = [2, 0, 0, 6, code, 7, 0, 6, 2, 0x80];
+            let frame = EapolFrame::try_from(&frame[..]).expect("EAPOL");
+            let eap = frame.eap().expect("EAPOL-EAP").expect("en-tete EAP");
+            assert_eq!(
+                (eap.code, eap.identifier, eap.length, eap.method_type),
+                (expected, 7, 6, Some(2))
+            );
+            assert_eq!(eap.data, &[0x80]);
+
+            // Quatre octets seulement : il manque le type.
+            let short = [2, 0, 0, 4, code, 7, 0, 4];
+            let frame = EapolFrame::try_from(&short[..]).expect("EAPOL");
+            assert!(matches!(
+                frame.eap(),
+                Some(Err(EapolParseError::TruncatedEapHeader {
+                    expected: 5,
+                    actual: 4
+                }))
+            ));
+        }
+    }
+
     #[test]
     fn test_invalid_eap_headers() {
         fn eap(bytes: &[u8]) -> Result<EapHeader<'_>, EapolParseError> {
