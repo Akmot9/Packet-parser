@@ -65,6 +65,20 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
   meme machine, meme coeur ; `corpus/subset` ne bouge pas (72,6 et 72,9 µs).
   Le decodeur public rend les memes valeurs et les memes erreurs. La sonde
   COTP (264 trames, une allocation chacune) n'est pas traitee.
+- **Les cinq sondes DNS ne construisent plus le message** (#403) : DNS sur
+  UDP et sur TCP, sonde aveugle, mDNS et LLMNR. `parse` ne garde d'une
+  trame DNS que son etiquette ; les sondes appelaient pourtant le decodeur
+  complet et jetaient ses `Vec` et ses `String`. Elles valident maintenant
+  l'en-tete puis les sections par les controles du decodeur, dans le meme
+  ordre et par les memes fonctions (`skip_sections`, `skip_dns_name`,
+  `skip_resource_record`) : un nom n'est parcouru qu'une fois, rien n'est
+  alloue. Sur `pcaps_exemple/` : DNS 2,26 allocations par trame, mDNS 6,30
+  et LLMNR 2,00 avant, 0 apres ; les trames `Unknown` passent de 1 528
+  allocations a 63, et le corpus entier de 135 081 a 58 802. Bench, meme
+  machine, meme coeur : `frame/dns` 268 ns avant, 102 ns apres ;
+  `corpus/subset` 73,3 µs avant, 62,4 µs apres ; un payload que rien ne
+  reconnait (`frame/unknown_l7_reference`) ne bouge pas, 96 ns. Les
+  decodeurs publics rendent les memes valeurs et les memes erreurs.
 - **Sept sondes ne construisent plus le paquet qu'elles jugent** (#405) :
   DIS (stricte et tolerante), RADIUS, RDP, Modbus/TCP (sur port et a
   l'aveugle) et UMAS. Chacune partage son parcours avec le decodeur public,

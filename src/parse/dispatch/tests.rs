@@ -3436,3 +3436,110 @@ fn s7comm_probe_agrees_with_its_decoder() {
     assert!(accepted > 50_000, "{accepted} payloads acceptes");
     assert!(refused > 200_000, "{refused} payloads refuses");
 }
+
+/// #403 : les cinq sondes DNS ne construisent plus le message. Elles
+/// valident les sections par les controles du decodeur, dans le meme ordre,
+/// et doivent en rendre la decision pour tout payload : ceux du corpus,
+/// leurs troncatures, leurs alterations d'un octet (dont les marques de
+/// pointeur de compression), leurs repetitions, et les memes derriere un
+/// prefixe de longueur TCP. La sonde aveugle, plus stricte que son
+/// decodeur, est comparee a son ecriture d'avant #403.
+#[test]
+fn dns_probes_agree_with_their_decoders() {
+    use crate::parse::application::protocols::dns::DnsPacket;
+
+    type Decision = fn(&[u8]) -> bool;
+    let pairs: [(&str, Decision, Decision); 5] = [
+        ("DNS UDP", DnsPacket::is_udp_match, |payload| {
+            DnsPacket::try_from(payload).is_ok()
+        }),
+        ("DNS TCP", DnsPacket::is_tcp_match, |payload| {
+            DnsPacket::try_from_tcp(payload).is_ok()
+        }),
+        ("mDNS", DnsPacket::is_mdns_match, |payload| {
+            DnsPacket::try_from_mdns(payload).is_ok()
+        }),
+        ("LLMNR", DnsPacket::is_llmnr_match, |payload| {
+            DnsPacket::try_from_llmnr(payload).is_ok()
+        }),
+        (
+            "DNS aveugle",
+            DnsPacket::is_blind_udp_match,
+            DnsPacket::is_blind_udp_match_by_decoding,
+        ),
+    ];
+    // Par sonde : payloads acceptes et refuses.
+    let mut seen = [(0_usize, 0_usize); 5];
+    let mut check = |payload: &[u8]| -> bool {
+        let mut any = false;
+        for (index, (name, probe, decoder)) in pairs.iter().enumerate() {
+            let decoded = decoder(payload);
+            assert_eq!(probe(payload), decoded, "{name} : {payload:02x?}");
+            if decoded {
+                seen[index].0 += 1;
+                any = true;
+            } else {
+                seen[index].1 += 1;
+            }
+        }
+        any
+    };
+
+    check(&[]);
+    let corpus = corpus_payloads(96);
+    for (index, payload) in corpus.iter().enumerate() {
+        // Le meme message derriere le prefixe de longueur de TCP.
+        let mut framed = u16::try_from(payload.len())
+            .unwrap_or(u16::MAX)
+            .to_be_bytes()
+            .to_vec();
+        framed.extend_from_slice(payload);
+        // Les variantes de tout payload qu'une des sondes accepte, et d'un
+        // autre sur vingt-trois.
+        if !(check(payload) | check(&framed)) && index % 23 != 0 {
+            continue;
+        }
+        for bytes in [payload, &framed] {
+            // Chaque octet des 96 premiers (en-tete, question, premiers
+            // enregistrements), puis des positions espacees.
+            let step = bytes.len().div_ceil(48).max(1);
+            let positions = (0..bytes.len().min(96)).chain((96..bytes.len()).step_by(step));
+            let mut mutated = bytes.clone();
+            for position in positions {
+                check(&bytes[..position]);
+                let original = bytes[position];
+                for value in [
+                    original ^ 0x01,
+                    original ^ 0x80,
+                    0x00,
+                    0xff,
+                    original.wrapping_add(1),
+                    // Un pointeur de compression, vers l'en-tete puis vers
+                    // lui-meme ou plus loin.
+                    0xc0,
+                    0x0c,
+                ] {
+                    mutated[position] = value;
+                    check(&mutated);
+                }
+                mutated[position] = original;
+            }
+            // Un octet de plus, puis le payload deux fois de suite.
+            mutated.push(0);
+            check(&mutated);
+            mutated.pop();
+            mutated.extend_from_slice(bytes);
+            check(&mutated);
+        }
+    }
+    if corpus.is_empty() {
+        return;
+    }
+    // Le corpus est bien celui du depot, et chaque sonde a rendu ses deux
+    // decisions (la moins exercee, la sonde aveugle, accepte 72 999
+    // payloads).
+    for ((name, ..), (accepted, refused)) in pairs.iter().zip(seen) {
+        assert!(accepted > 50_000, "{name} : {accepted} payloads acceptes");
+        assert!(refused > 500_000, "{name} : {refused} payloads refuses");
+    }
+}

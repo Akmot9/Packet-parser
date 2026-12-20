@@ -10,7 +10,9 @@ use crate::{
     errors::application::dns::DnsQueryParseError,
     parse::application::protocols::bounded_capacity,
     parse::application::protocols::dns::utils::{
-        dns_class::DnsClass, dns_types::DnsType, name::parse_dns_name,
+        dns_class::DnsClass,
+        dns_types::DnsType,
+        name::{parse_dns_name, skip_dns_name},
     },
 };
 
@@ -77,6 +79,33 @@ impl DnsQueries {
         }
         Ok(DnsQueries { queries })
     }
+
+    /// Valide `count` questions à `*offset` sans rien construire et avance
+    /// l'offset après la section : les contrôles de [`Self::parse`], dans le
+    /// même ordre, par les mêmes fonctions (#403). Le mode mDNS ne change
+    /// que la lecture de la classe, jamais la validité.
+    pub(crate) fn skip(
+        message: &[u8],
+        offset: &mut usize,
+        count: u16,
+    ) -> Result<(), DnsQueryParseError> {
+        for _ in 0..count {
+            check_dns_query_size(message, *offset, 1)?;
+            let after_name = skip_dns_name(message, *offset)?;
+            read_question_fields(message, after_name)?;
+            *offset = after_name + 4;
+        }
+        Ok(())
+    }
+}
+
+/// Le type et la classe d'une question, après son nom.
+fn read_question_fields(bytes: &[u8], after_name: usize) -> Result<(u16, u16), DnsQueryParseError> {
+    check_dns_query_size(bytes, after_name, 4)?;
+    Ok((
+        u16::from_be_bytes([bytes[after_name], bytes[after_name + 1]]),
+        u16::from_be_bytes([bytes[after_name + 2], bytes[after_name + 3]]),
+    ))
 }
 
 impl fmt::Display for DnsQueries {
@@ -117,10 +146,8 @@ impl DnsQuery {
         let (name, new_offset) = parse_dns_name(bytes, *offset)?;
         *offset = new_offset;
 
-        check_dns_query_size(bytes, *offset, 4)?;
-
-        let qtype = DnsType::new(u16::from_be_bytes([bytes[*offset], bytes[*offset + 1]]));
-        let raw_qclass = u16::from_be_bytes([bytes[*offset + 2], bytes[*offset + 3]]);
+        let (raw_qtype, raw_qclass) = read_question_fields(bytes, *offset)?;
+        let qtype = DnsType::new(raw_qtype);
         let qclass = if mdns {
             DnsClass::from_mdns(raw_qclass)
         } else {
