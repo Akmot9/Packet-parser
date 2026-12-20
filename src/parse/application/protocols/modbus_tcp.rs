@@ -38,33 +38,48 @@ impl<'a> TryFrom<&'a [u8]> for ModbusTcpPacket<'a> {
     type Error = ModbusTcpError;
 
     fn try_from(value: &'a [u8]) -> Result<Self, Self::Error> {
-        validate_mbap_min_size(value)?;
-
         let mut mbaps = Vec::new();
-        let mut offset = 0usize;
-
-        while offset < value.len() {
-            let slice = &value[offset..];
-
-            // Si on a des octets résiduels trop petits pour un MBAP, c'est une incohérence
-            validate_mbap_min_size(slice)?;
-
-            let mbap = MBAP::try_from(slice)?;
-            // Progression garantie : extract_length impose length >= 1, donc
-            // consumed = 6 + length >= 7 et la boucle avance toujours
-            // (l'appel à validate_consumed_length était vacueux : consumed
-            // ne peut jamais valoir 0 ici).
-            let consumed = 6usize + mbap.length as usize;
-
-            mbaps.push(mbap);
-            offset += consumed;
-        }
-
+        walk_mbaps(value, |mbap| mbaps.push(mbap))?;
         Ok(ModbusTcpPacket { mbaps })
     }
 }
 
+/// Le parcours que partagent le decodeur et les sondes : les MBAP doivent
+/// paver le segment. `keep` recoit chaque MBAP ; le decodeur les garde, les
+/// sondes les jugent sans rien construire (#405).
+pub(crate) fn walk_mbaps<'a>(
+    value: &'a [u8],
+    mut keep: impl FnMut(MBAP<'a>),
+) -> Result<(), ModbusTcpError> {
+    validate_mbap_min_size(value)?;
+
+    let mut offset = 0usize;
+    while offset < value.len() {
+        let slice = &value[offset..];
+
+        // Si on a des octets résiduels trop petits pour un MBAP, c'est une incohérence
+        validate_mbap_min_size(slice)?;
+
+        let mbap = MBAP::try_from(slice)?;
+        // Progression garantie : extract_length impose length >= 1, donc
+        // consumed = 6 + length >= 7 et la boucle avance toujours
+        // (l'appel à validate_consumed_length était vacueux : consumed
+        // ne peut jamais valoir 0 ici).
+        let consumed = 6usize + mbap.length as usize;
+
+        keep(mbap);
+        offset += consumed;
+    }
+    Ok(())
+}
+
 impl ModbusTcpPacket<'_> {
+    /// Sonde du port 502 et de Decode As : la decision de
+    /// [`TryFrom::try_from`], sans rien construire (#405).
+    pub(crate) fn is_tcp_match(payload: &[u8]) -> bool {
+        walk_mbaps(payload, |_| {}).is_ok()
+    }
+
     /// Sonde Modbus/TCP aveugle, hors du port 502 (#167).
     ///
     /// Plus stricte que [`TryFrom::try_from`], que le port 502 et Decode As
@@ -77,6 +92,20 @@ impl ModbusTcpPacket<'_> {
     /// reponse ; et deux en-tetes qui restent des PDU Modbus valides sont
     /// ecartes ([`MBAP::is_known_lookalike`]).
     pub(crate) fn is_blind_tcp_match(payload: &[u8]) -> bool {
+        let mut plausible = true;
+        walk_mbaps(payload, |mbap| {
+            plausible = plausible
+                && !mbap.is_known_lookalike()
+                && is_plausible_pdu(mbap.pdu.function_code, mbap.pdu.pdu_data);
+        })
+        .is_ok()
+            && plausible
+    }
+
+    /// La sonde aveugle telle qu'elle s'ecrivait avant #405, en decodant
+    /// tout le paquet : la reference du test differentiel du dispatch.
+    #[cfg(test)]
+    pub(crate) fn is_blind_tcp_match_by_decoding(payload: &[u8]) -> bool {
         ModbusTcpPacket::try_from(payload).is_ok_and(|packet| {
             packet.mbaps.iter().all(|mbap| {
                 !mbap.is_known_lookalike()

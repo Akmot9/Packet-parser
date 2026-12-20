@@ -617,43 +617,24 @@ impl<'a> TryFrom<&'a [u8]> for RadiusPacket<'a> {
     type Error = RadiusParseError;
 
     fn try_from(payload: &'a [u8]) -> Result<Self, Self::Error> {
-        ensure_len(payload, RADIUS_HEADER_LENGTH)?;
-        let code = payload[0];
-        validate_code(code)?;
-        let kind = RadiusCode::from_code(code).ok_or(RadiusParseError::UnknownCode(code))?;
-        let length = u16::from_be_bytes([payload[2], payload[3]]);
-        validate_length(length, payload.len())?;
+        let capacity = bounded_capacity(
+            16,
+            payload.len().saturating_sub(RADIUS_HEADER_LENGTH),
+            RADIUS_ATTRIBUTE_HEADER_LENGTH,
+        );
+        // La place vient avec le premier attribut lu : un datagramme refuse
+        // a l'en-tete ou au premier attribut n'alloue rien.
+        let mut attributes = Vec::new();
+        let (kind, length) = walk_packet(payload, |attribute| {
+            if attributes.is_empty() {
+                attributes.reserve_exact(capacity);
+            }
+            attributes.push(attribute);
+        })?;
         let mut authenticator = [0u8; 16];
         authenticator.copy_from_slice(&payload[4..RADIUS_HEADER_LENGTH]);
-
-        let mut attributes = Vec::with_capacity(bounded_capacity(
-            16,
-            payload.len() - RADIUS_HEADER_LENGTH,
-            RADIUS_ATTRIBUTE_HEADER_LENGTH,
-        ));
-        let mut offset = RADIUS_HEADER_LENGTH;
-        while offset < payload.len() {
-            let available = payload.len() - offset;
-            if available < RADIUS_ATTRIBUTE_HEADER_LENGTH {
-                return Err(RadiusParseError::AttributeOverflow {
-                    attribute_type: payload[offset],
-                    needed: RADIUS_ATTRIBUTE_HEADER_LENGTH,
-                    available,
-                });
-            }
-            let attribute_type = payload[offset];
-            let declared = payload[offset + 1];
-            let total = validate_attribute_length(attribute_type, declared, available)?;
-            attributes.push(RadiusAttribute {
-                attribute_type,
-                kind: AttributeType::from_code(attribute_type),
-                length: declared,
-                value: &payload[offset + RADIUS_ATTRIBUTE_HEADER_LENGTH..offset + total],
-            });
-            offset += total;
-        }
         Ok(RadiusPacket {
-            code,
+            code: payload[0],
             kind,
             identifier: payload[1],
             length,
@@ -661,6 +642,53 @@ impl<'a> TryFrom<&'a [u8]> for RadiusPacket<'a> {
             attributes,
         })
     }
+}
+
+impl RadiusPacket<'_> {
+    /// Sonde du dispatch : la decision de [`TryFrom::try_from`], sans rien
+    /// construire (#405).
+    pub(crate) fn is_match(payload: &[u8]) -> bool {
+        walk_packet(payload, |_| {}).is_ok()
+    }
+}
+
+/// Le parcours que partagent le decodeur et la sonde : l'en-tete, puis
+/// chaque attribut jusqu'a la fin du datagramme. `keep` recoit chaque
+/// attribut ; le decodeur les garde, la sonde non. Rend le code nomme et la
+/// longueur declaree. Apres un `Ok`, `payload` porte au moins l'en-tete.
+fn walk_packet<'a>(
+    payload: &'a [u8],
+    mut keep: impl FnMut(RadiusAttribute<'a>),
+) -> Result<(RadiusCode, u16), RadiusParseError> {
+    ensure_len(payload, RADIUS_HEADER_LENGTH)?;
+    let code = payload[0];
+    validate_code(code)?;
+    let kind = RadiusCode::from_code(code).ok_or(RadiusParseError::UnknownCode(code))?;
+    let length = u16::from_be_bytes([payload[2], payload[3]]);
+    validate_length(length, payload.len())?;
+
+    let mut offset = RADIUS_HEADER_LENGTH;
+    while offset < payload.len() {
+        let available = payload.len() - offset;
+        if available < RADIUS_ATTRIBUTE_HEADER_LENGTH {
+            return Err(RadiusParseError::AttributeOverflow {
+                attribute_type: payload[offset],
+                needed: RADIUS_ATTRIBUTE_HEADER_LENGTH,
+                available,
+            });
+        }
+        let attribute_type = payload[offset];
+        let declared = payload[offset + 1];
+        let total = validate_attribute_length(attribute_type, declared, available)?;
+        keep(RadiusAttribute {
+            attribute_type,
+            kind: AttributeType::from_code(attribute_type),
+            length: declared,
+            value: &payload[offset + RADIUS_ATTRIBUTE_HEADER_LENGTH..offset + total],
+        });
+        offset += total;
+    }
+    Ok((kind, length))
 }
 
 #[cfg(test)]

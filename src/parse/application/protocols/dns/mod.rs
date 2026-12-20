@@ -252,14 +252,19 @@ fn parse_record_section<'a, T: From<RawRecord<'a>>>(
     // + TTL 4 + rdlength 2.
     const MIN_RECORD_LEN: usize = 11;
     let remaining = message.len().saturating_sub(*offset);
-    let mut records =
-        Vec::with_capacity(bounded_capacity(count as usize, remaining, MIN_RECORD_LEN));
+    let capacity = bounded_capacity(count as usize, remaining, MIN_RECORD_LEN);
+    // Comme pour les questions : rien n'est reserve avant le premier
+    // enregistrement lu (#405).
+    let mut records = Vec::new();
     for _ in 0..count {
         let record = if mdns {
             parse_mdns_resource_record(message, offset)?
         } else {
             parse_resource_record(message, offset)?
         };
+        if records.is_empty() {
+            records.reserve_exact(capacity);
+        }
         records.push(T::from(record));
     }
     Ok(Some(records))

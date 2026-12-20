@@ -57,8 +57,12 @@ impl DnsQueries {
         // + classe 2.
         const MIN_QUERY_LEN: usize = 5;
         let remaining = message.len().saturating_sub(*offset);
-        let mut queries =
-            Vec::with_capacity(bounded_capacity(count as usize, remaining, MIN_QUERY_LEN));
+        let capacity = bounded_capacity(count as usize, remaining, MIN_QUERY_LEN);
+        // La place n'est reservee qu'une fois la premiere question lue : la
+        // sonde aveugle passe ici pour tout datagramme UDP que rien ne
+        // reconnait, et un message refuse a sa premiere question ne doit
+        // rien allouer pour la section (#405).
+        let mut queries = Vec::new();
         for _ in 0..count {
             check_dns_query_size(message, *offset, 1)?;
             let query = if mdns {
@@ -66,6 +70,9 @@ impl DnsQueries {
             } else {
                 DnsQuery::from_bytes(message, offset)?
             };
+            if queries.is_empty() {
+                queries.reserve_exact(capacity);
+            }
             queries.push(query);
         }
         Ok(DnsQueries { queries })
