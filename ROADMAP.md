@@ -1,7 +1,38 @@
 # Roadmap packet_parser
 
-Etat au 2026-11-27, 13.4.1 : `main` porte la **13.4.1**, que le tag
-`v13.4.1` publie par le workflow. Correctif, sans rupture, elle porte la
+Etat au 2026-12-20, 13.5.0 : `main` porte la **13.5.0**, que le tag
+`v13.5.0` publie par le workflow. Mineure, sans rupture, elle ajoute deux
+decodeurs de couche internet et retire aux sondes de `parse` leurs
+allocations.
+
+**Decodeurs.** EAPOL (IEEE 802.1X, EtherType `0x888E`, #394) : `EapolFrame`,
+en-tete EAP a la demande, golden de 229 trames contre tshark. DEC MOP
+(EtherTypes `0x6001` et `0x6002`, #395) : `MopMessage`, champs du System
+ID ; Wireshark n'a pas de dissecteur, le golden de 12 trames fige la
+lecture des specifications de DEC.
+
+**Sondes sans allocation.** `parse` ne garde d'une trame applicative que
+son etiquette ; les sondes construisaient pourtant le paquet pour le jeter.
+Elles partagent maintenant leur parcours avec le decodeur public, qui rend
+les memes valeurs et les memes erreurs, et un test differentiel compare
+chaque sonde a son decodeur : DNS, mDNS, LLMNR (#403), S7Comm et COTP
+(#404), DIS, RADIUS, RDP, Modbus, UMAS, IKE, NBNS, RTPS, IEC 104, SNMP,
+PostgreSQL et DNP3 (#405). Sur `pcaps_exemple/` (399 187 trames) : 1 798
+allocations contre 140 219. En temps, seule la trame DNS est mesuree :
+102 ns contre 268.
+
+**Cibles 32 bits.** GIOP rend le meme resultat en 32 et en 64 bits pour une
+taille de message pleine (#401), et la CI joue les tests sur
+`i686-unknown-linux-musl` (#399).
+
+Reste ouvert : #405 (209 allocations de sondes laissees : FTP, SMTP, GIOP,
+PostgreSQL, HTTP), #400 (copie finale du `PacketFlow`), #402
+(`docs/benchmark-l2-l4.md`), #396 et #398 (captures et outil de corpus),
+#390 (protobuf), #388 (OpenSplice), #364 (flux RTP). Hors de ce depot : le
+livre, a passer a la 13.5.0 avec les pages EAPOL et DEC MOP.
+
+Etat anterieur (2026-11-27, 13.4.1) : la **13.4.1 est publiee** sur
+crates.io. Correctif, sans rupture, elle porte la
 revue de performance de `parse` (#393) et deux corrections sur cible
 32 bits.
 

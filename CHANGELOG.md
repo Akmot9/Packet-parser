@@ -6,6 +6,15 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
 
 ## [Non publie]
 
+## [13.5.0] - 2026-12-20
+
+Mineure, sans rupture : deux decodeurs de couche internet, EAPOL (IEEE
+802.1X, #394) et DEC MOP (#395) ; les sondes de `parse` ne construisent
+plus le paquet qu'elles jugent (#403, #404, #405), soit 1 798 allocations
+au lieu de 140 219 sur les 399 187 trames de `pcaps_exemple/` ; GIOP rend
+le meme resultat en 32 et en 64 bits (#401), et la CI teste une cible
+32 bits (#399).
+
 ### Corrige
 
 - **GIOP : une taille de message pleine donne le meme resultat en 32 et en
