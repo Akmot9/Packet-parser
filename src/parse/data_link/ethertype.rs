@@ -42,6 +42,7 @@ impl Ethertype {
             0x8864 => Some("Pppoe Session Stage"),
             0x8819 => Some("CobraNet"),
             0x8902 => Some("cfm"),
+            0x888E => Some("EAPOL"),
             _ => None,
         }
     }
@@ -103,6 +104,7 @@ mod tests {
             (0x8864, "Pppoe Session Stage"),
             (0x8819, "CobraNet"),
             (0x8902, "cfm"),
+            (0x888E, "EAPOL"),
         ];
 
         for (code, expected_name) in test_cases {

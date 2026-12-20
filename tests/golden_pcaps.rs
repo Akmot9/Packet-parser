@@ -583,9 +583,18 @@ fn application_classification_histogram_is_frozen() {
     //   annonce et huit segments de suite ("Unknown" 17 140 - 3 + 18 =
     //   17 155) ; 39 segments TCP sans charge, "(sans application)"
     //   7 532 -> 7 571.
+    //
+    // 2026-12-20 (#394, EAPOL) : EAPOL (EtherType 0x888E) se decode dans la
+    // couche internet, comme LLDP : aucune etiquette applicative ne bouge
+    // dans les captures deja la, qui n'en portent pas sur Ethernet (les 12
+    // trames EAPOL de ieee80211/ sont sous radiotap, refusees a la couche
+    // liaison comme avant). +2 captures dans protocols/eapol/ (wiki et
+    // tracker Wireshark, voir SOURCE.md), 92 trames sans application :
+    // 85 EAPOL (`tests/eapol_golden.rs`) et 7 ICMPv6,
+    // "(sans application)" 7 571 -> 7 663.
     let expected: BTreeMap<String, usize> = [
         (LINK_ERROR, 42_usize),
-        (NO_APPLICATION, 7571),
+        (NO_APPLICATION, 7663),
         ("ASTERIX", 44_507),
         ("BACnet/IP", 45),
         ("COTP", 33),

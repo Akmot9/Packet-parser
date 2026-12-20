@@ -34,6 +34,8 @@ pub enum NetworkProtocol {
     Goose,
     /// LLDP (IEEE 802.1AB) directly over Ethernet, EtherType `0x88CC`.
     Lldp,
+    /// EAPOL (IEEE 802.1X) directly over Ethernet, EtherType `0x888E`.
+    Eapol,
 }
 
 impl NetworkProtocol {
@@ -47,6 +49,7 @@ impl NetworkProtocol {
             0x88f7 => Self::Ptp,
             0x88b8 => Self::Goose,
             0x88cc => Self::Lldp,
+            0x888e => Self::Eapol,
             other => Self::Other(other),
         }
     }
@@ -63,6 +66,7 @@ impl fmt::Display for NetworkProtocol {
             Self::Ptp => f.write_str("PTP"),
             Self::Goose => f.write_str("GOOSE"),
             Self::Lldp => f.write_str("LLDP"),
+            Self::Eapol => f.write_str("EAPOL"),
         }
     }
 }

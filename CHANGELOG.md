@@ -98,6 +98,47 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
   reserve plus un douzieme du datagramme en PDU, mais la place de ceux qu'il
   lit.
 
+### Ajoute
+
+- **EAPOL** (IEEE 802.1X, #394) : l'authentification d'un port Ethernet ou
+  d'une station Wi-Fi et l'accord de cles de MACsec, directement sur
+  Ethernet (EtherType `0x888E`), n'avaient pas de nom : la trame s'arretait
+  a la couche liaison, EtherType `Unknown (0x888E)`. Comme LLDP, elle se
+  decode dans la couche internet : `NetworkProtocol::Eapol` et
+  `InternetDetails::Eapol` (fin d'enum), `InternetError::EapolError`,
+  `EAPOL` dans la table des EtherType.
+  `parse::internet::protocols::eapol::EapolFrame` lit la version, le type
+  de paquet (`EapolPacketType`, `#[non_exhaustive]` : EAP-Packet, Start,
+  Logoff, Key, Encapsulated-ASF-Alert, MKA, les trois Announcement du
+  tableau 11-3 d'IEEE 802.1X-2020 ; toute autre valeur est gardee dans
+  `Unknown`, pas refusee), la longueur du corps, le corps emprunte a la
+  trame et le bourrage qui le suit dans une trame Ethernet courte. Deux
+  refus (`EapolParseError`) : moins de quatre octets, et un corps annonce
+  au-dela de la trame, qui font une couche internet corrompue. Pour un
+  EAPOL-EAP, `EapolFrame::eap` lit a la demande l'en-tete EAP de la
+  RFC 3748 (`EapHeader` : `EapCode`, identifiant, longueur, octet de type
+  d'une requete ou d'une reponse, et d'un Initiate ou d'un Finish de la
+  RFC 6696, donnees empruntees) ; les corps
+  d'EAPOL-Key et d'EAPOL-MKA restent des octets. EAPOL n'est pas sonde a
+  l'aveugle par `Internet::try_from` : quatre octets d'en-tete ne prouvent
+  rien sans l'EtherType. Parite avec tshark 4.6.10 sur les 229 trames EAPOL
+  que la crate atteint (`tests/eapol_golden.rs`, oracle
+  `tools/eapol_oracle.sh`) : les 144 EAPOL-MKA sous VLAN de
+  `The-Ultimate-PCAP.pcapng`, lue en place, et 85 trames de deux captures
+  versees dans `protocols/eapol/` (wiki et tracker Wireshark, voir
+  `SOURCE.md`) — 68 EAPOL-MKA d'un commutateur Cisco, 13 EAPOL-EAP et 4
+  EAPOL-Key d'une authentification EAP-TTLS ; aucune autre trame de ces
+  captures ne passe pour de l'EAPOL. Limites : aucune capture versee ne
+  porte d'EAPOL-Start ni d'EAPOL-Logoff, couverts par des tests unitaires
+  synthetiques (la capture du tracker Wireshark qui porte un Logoff attend
+  la decision de #396), et les 12 trames EAPOL de `protocols/ieee80211/`,
+  sous radiotap et 802.11, ne sont pas atteintes (la crate ne deroule pas le
+  802.11 natif d'une capture). Une trame EAPOL a desormais une couche
+  internet `EAPOL` (`protocol_internet` et `ethertype` en JSON), toujours
+  sans application : dans l'histogramme golden, seules les 92 trames des
+  captures ajoutees s'ajoutent a « (sans application) » (7 571 -> 7 663).
+  Cible de fuzz `parse_eapol`.
+
 ### Outillage
 
 - **`tools/verbench/run.sh`** : une liste d'affinite illisible (un `taskset`

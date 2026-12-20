@@ -190,6 +190,15 @@ serialized):
   capabilities, management addresses and organizationally specific TLVs
   (OUI, subtype, information: PROFINET, IEEE 802.1, IEEE 802.3, LLDP-MED...);
   also recognised blindly when the EtherType is unknown
+- EAPOL (IEEE 802.1X) directly over Ethernet, EtherType `0x888E`, with or
+  without a VLAN tag, decoded into `InternetDetails::Eapol`: protocol
+  version, packet type (EAP-Packet, Start, Logoff, Key,
+  Encapsulated-ASF-Alert, MKA, the three Announcement types; any other value
+  is kept as `Unknown`), body length and the borrowed body, plus the Ethernet
+  padding that follows it. `EapolFrame::eap` reads the EAP header of an
+  EAP-Packet on demand (RFC 3748: code, identifier, length, method type of a
+  Request or Response). The EAPOL-Key and MKA bodies are not decoded. Never
+  probed blindly: a four-byte header proves nothing without the EtherType
 
 For fragmented IPv4 packets, the crate does not perform IP reassembly. In that
 case `payload_protocol` is set to `None` so the transport layer is not parsed
