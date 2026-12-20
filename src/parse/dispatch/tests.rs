@@ -3816,3 +3816,82 @@ fn postgresql_probes_agree_with_their_decoder() {
         assert!(refused > 100_000, "{name} : {refused} payloads refuses");
     }
 }
+
+/// #404, suite : la sonde COTP sous TPKT ne garde plus les parametres des
+/// en-tetes. Elle suit le decodage de `CotpHeader::from_bytes`, avec une
+/// empreinte a la place du `Vec`, et doit rendre la decision de
+/// `cotp_from_tpkt`, qui construit l'en-tete, pour tout payload : ceux du
+/// corpus, leurs troncatures, leurs alterations d'un octet et leurs
+/// repetitions.
+#[test]
+fn cotp_probe_agrees_with_its_decoder() {
+    use crate::parse::application::protocols::cotp::{cotp_from_tpkt, is_tpkt_match};
+
+    let (mut accepted, mut refused) = (0_usize, 0_usize);
+    let mut check = |payload: &[u8]| -> bool {
+        let decoded = cotp_from_tpkt(payload).is_some();
+        assert_eq!(is_tpkt_match(payload), decoded, "{payload:02x?}");
+        if decoded {
+            accepted += 1;
+        } else {
+            refused += 1;
+        }
+        decoded
+    };
+
+    check(&[]);
+    let corpus = corpus_payloads(400);
+    let mut frames = 0_usize;
+    for (index, payload) in corpus.iter().enumerate() {
+        // Les variantes de tout payload COTP, et d'un autre sur trente et
+        // un. Chaque octet des 48 premiers, ou vivent TPKT, l'en-tete COTP
+        // et les parametres d'un CR ou d'un CC, avec toutes les valeurs de
+        // l'octet sur les 12 premiers (longueur, type de TPDU, classe, codes
+        // de parametre) ; au-dela, des positions espacees.
+        let decoded = check(payload);
+        frames += usize::from(decoded);
+        if !decoded && index % 31 != 0 {
+            continue;
+        }
+        let step = payload.len().div_ceil(64).max(1);
+        let mut mutated = payload.clone();
+        let positions = (0..payload.len().min(48)).chain((48..payload.len()).step_by(step));
+        for position in positions {
+            check(&payload[..position]);
+            let original = payload[position];
+            if decoded && position < 12 {
+                for value in 0..=u8::MAX {
+                    mutated[position] = value;
+                    check(&mutated);
+                }
+            } else {
+                for value in [
+                    original ^ 0x01,
+                    original ^ 0x80,
+                    0x00,
+                    0xff,
+                    original.wrapping_add(1),
+                    original.wrapping_sub(1),
+                ] {
+                    mutated[position] = value;
+                    check(&mutated);
+                }
+            }
+            mutated[position] = original;
+        }
+        // Un octet de plus, puis le payload deux fois de suite.
+        mutated.push(0);
+        check(&mutated);
+        mutated.pop();
+        mutated.extend_from_slice(payload);
+        check(&mutated);
+    }
+    if corpus.is_empty() {
+        return;
+    }
+    // Le corpus est bien celui du depot, et les variantes exercent les deux
+    // decisions.
+    assert!(frames > 500, "{frames} trames COTP");
+    assert!(accepted > 500_000, "{accepted} payloads acceptes");
+    assert!(refused > 1_000_000, "{refused} payloads refuses");
+}

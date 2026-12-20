@@ -135,21 +135,6 @@ pub enum CotpParameter<'a> {
 }
 
 impl<'a> CotpHeader<'a> {
-    fn parse_parameters(
-        data: &'a [u8],
-        mut offset: usize,
-        declared_end: usize,
-        pdu_type: CotpPduType,
-    ) -> Result<Vec<CotpParameter<'a>>, CotpParseError> {
-        let mut parameters = Vec::new();
-        while offset < declared_end {
-            let (parameter, next_offset) = extract_parameter(data, offset, declared_end, pdu_type)?;
-            parameters.push(parameter);
-            offset = next_offset;
-        }
-        Ok(parameters)
-    }
-
     /// Parse one COTP header from a byte slice.
     ///
     /// Canonical linear sequence: length pre-check, then one `extract_*` per
@@ -161,6 +146,154 @@ impl<'a> CotpHeader<'a> {
     /// is a decoder, not a protocol detector; use `PacketFlow` for strict
     /// TPKT/TCP/102 fingerprinting.
     pub fn from_bytes(data: &'a [u8]) -> Result<(Self, usize), CotpParseError> {
+        Draft::<Vec<CotpParameter<'a>>>::from_bytes(data)
+            .map(|(draft, consumed)| (draft.into_header(), consumed))
+    }
+}
+
+/// Where a decoded header puts its parameters. The decoder keeps them in the
+/// `Vec` of [`CotpHeader`]; the TPKT probe keeps only what its strict check
+/// reads ([`Fingerprint`]) and allocates nothing.
+trait Parameters<'a>: Default {
+    fn push(&mut self, parameter: CotpParameter<'a>);
+    /// A DT in the class 0/1 format carries TPDU number 0.
+    fn has_tpdu_number_zero(&self) -> bool;
+    /// Every parameter of a CR/CC is one a detector accepts for `class`.
+    fn is_strict_connection(&self, class: u8) -> bool;
+}
+
+/// A connection parameter the tolerant decoder keeps as RFC 905 permits, but
+/// that a detector cannot use as evidence: only the defined connection
+/// parameters remain valid fingerprints.
+fn is_foreign_connection_parameter(parameter: &CotpParameter<'_>) -> bool {
+    matches!(
+        parameter,
+        CotpParameter::Other(code, _)
+            if !matches!(
+                code,
+                0x85..=0x89 | 0x8B | 0xC1 | 0xC2 | 0xC4..=0xC7 | 0xF0 | 0xF2
+            )
+    )
+}
+
+/// A connection parameter that class 0 does not carry.
+///
+/// RFC 905 §13.3.4 exclut aussi les TPDU de 8192 et 4096 octets (0x0D, 0x0C)
+/// de la classe 0. Le detecteur les tolere pourtant (#298) : le poste
+/// IEC 61850 de `iti_Sample_File_MMS_and_GOOSE.pcap` envoie un tel CR, que
+/// tshark decode, et la regle COTP est deja gardee par le port. Le repondeur
+/// choisit une taille valide dans son CC.
+fn is_excluded_from_class_0(parameter: &CotpParameter<'_>) -> bool {
+    matches!(
+        parameter,
+        CotpParameter::Checksum(_)
+            | CotpParameter::AtnExtendedChecksum16(_)
+            | CotpParameter::AtnExtendedChecksum32(_)
+            | CotpParameter::Other(0x85..=0x89 | 0x8B | 0xC4..=0xC7 | 0xF0 | 0xF2, _)
+    )
+}
+
+impl<'a> Parameters<'a> for Vec<CotpParameter<'a>> {
+    fn push(&mut self, parameter: CotpParameter<'a>) {
+        Vec::push(self, parameter);
+    }
+
+    fn has_tpdu_number_zero(&self) -> bool {
+        self.iter()
+            .any(|parameter| matches!(parameter, CotpParameter::TpduNumber(0)))
+    }
+
+    fn is_strict_connection(&self, class: u8) -> bool {
+        self.iter().all(|parameter| {
+            !is_foreign_connection_parameter(parameter)
+                && !(class == 0 && is_excluded_from_class_0(parameter))
+        })
+    }
+}
+
+/// What the strict check of the TPKT probe reads in the parameters, kept
+/// instead of the parameters themselves.
+#[derive(Default)]
+struct Fingerprint {
+    tpdu_number_zero: bool,
+    foreign_connection_parameter: bool,
+    excluded_from_class_0: bool,
+}
+
+impl<'a> Parameters<'a> for Fingerprint {
+    fn push(&mut self, parameter: CotpParameter<'a>) {
+        self.tpdu_number_zero |= matches!(parameter, CotpParameter::TpduNumber(0));
+        self.foreign_connection_parameter |= is_foreign_connection_parameter(&parameter);
+        self.excluded_from_class_0 |= is_excluded_from_class_0(&parameter);
+    }
+
+    fn has_tpdu_number_zero(&self) -> bool {
+        self.tpdu_number_zero
+    }
+
+    fn is_strict_connection(&self, class: u8) -> bool {
+        !self.foreign_connection_parameter && !(class == 0 && self.excluded_from_class_0)
+    }
+}
+
+/// A header being decoded: the fields of [`CotpHeader`], with the parameters
+/// wherever `P` puts them. One decoding serves the public decoder and the
+/// probe: same checks, same order.
+struct Draft<'a, P> {
+    length: u8,
+    pdu_type: CotpPduType,
+    dst_ref: u16,
+    src_ref: u16,
+    class: u8,
+    extended_formats: bool,
+    no_explicit_flow_control: bool,
+    credit: Option<u16>,
+    disconnect_reason: Option<u8>,
+    reject_cause: Option<u8>,
+    number_format: Option<CotpNumberFormat>,
+    raw_fixed_part: &'a [u8],
+    parameters: P,
+    user_data: &'a [u8],
+}
+
+impl<'a> Draft<'a, Vec<CotpParameter<'a>>> {
+    fn into_header(self) -> CotpHeader<'a> {
+        CotpHeader {
+            length: self.length,
+            pdu_type: self.pdu_type,
+            dst_ref: self.dst_ref,
+            src_ref: self.src_ref,
+            class: self.class,
+            extended_formats: self.extended_formats,
+            no_explicit_flow_control: self.no_explicit_flow_control,
+            credit: self.credit,
+            disconnect_reason: self.disconnect_reason,
+            reject_cause: self.reject_cause,
+            number_format: self.number_format,
+            raw_fixed_part: self.raw_fixed_part,
+            parameters: self.parameters,
+            user_data: self.user_data,
+        }
+    }
+}
+
+impl<'a, P: Parameters<'a>> Draft<'a, P> {
+    fn parse_parameters(
+        &mut self,
+        data: &'a [u8],
+        mut offset: usize,
+        declared_end: usize,
+        pdu_type: CotpPduType,
+    ) -> Result<(), CotpParseError> {
+        while offset < declared_end {
+            let (parameter, next_offset) = extract_parameter(data, offset, declared_end, pdu_type)?;
+            self.parameters.push(parameter);
+            offset = next_offset;
+        }
+        Ok(())
+    }
+
+    fn from_bytes(data: &'a [u8]) -> Result<(Self, usize), CotpParseError> {
         let (length, pdu_type) = extract_length_and_pdu_type(data)?;
         let declared_end = checked_offset(usize::from(length), 1, "length indicator")?;
 
@@ -179,7 +312,7 @@ impl<'a> CotpHeader<'a> {
             reject_cause: None,
             number_format: None,
             raw_fixed_part: &data[2..declared_end],
-            parameters: Vec::new(),
+            parameters: P::default(),
             user_data: empty,
         };
 
@@ -236,7 +369,7 @@ impl<'a> CotpHeader<'a> {
         self.no_explicit_flow_control = no_explicit_flow_control;
         self.credit = Some(u16::from(credit));
         self.raw_fixed_part = &data[2..FIXED_END];
-        self.parameters = Self::parse_parameters(data, FIXED_END, declared_end, pdu_type)?;
+        self.parse_parameters(data, FIXED_END, declared_end, pdu_type)?;
         self.user_data = &data[declared_end..];
         validate_user_data(pdu, Some(class), self.user_data.len(), 32)?;
         Ok(())
@@ -257,7 +390,7 @@ impl<'a> CotpHeader<'a> {
         validate_disconnect_reason(fixed[4])?;
         self.disconnect_reason = Some(fixed[4]);
         self.raw_fixed_part = fixed;
-        self.parameters = Self::parse_parameters(data, FIXED_END, declared_end, self.pdu_type)?;
+        self.parse_parameters(data, FIXED_END, declared_end, self.pdu_type)?;
         self.user_data = &data[declared_end..];
         validate_user_data("DR", None, self.user_data.len(), 64)?;
         Ok(())
@@ -275,7 +408,7 @@ impl<'a> CotpHeader<'a> {
         self.dst_ref = u16::from_be_bytes([fixed[0], fixed[1]]);
         self.src_ref = u16::from_be_bytes([fixed[2], fixed[3]]);
         self.raw_fixed_part = fixed;
-        self.parameters = Self::parse_parameters(data, FIXED_END, declared_end, self.pdu_type)?;
+        self.parse_parameters(data, FIXED_END, declared_end, self.pdu_type)?;
         Ok(())
     }
 
@@ -288,7 +421,7 @@ impl<'a> CotpHeader<'a> {
         validate_reject_cause(fixed[2])?;
         self.reject_cause = Some(fixed[2]);
         self.raw_fixed_part = fixed;
-        self.parameters = Self::parse_parameters(data, FIXED_END, declared_end, self.pdu_type)?;
+        self.parse_parameters(data, FIXED_END, declared_end, self.pdu_type)?;
         Ok(())
     }
 
@@ -326,12 +459,7 @@ impl<'a> CotpHeader<'a> {
                 }
                 self.parameters.push(CotpParameter::Eot(eot));
             }
-            self.parameters.extend(Self::parse_parameters(
-                data,
-                fixed_end,
-                declared_end,
-                pdu_type,
-            )?);
+            self.parse_parameters(data, fixed_end, declared_end, pdu_type)?;
         } else if length >= 7 && length % 2 == 1 {
             let fixed_end = 8;
             let number_and_eot = u32::from_be_bytes([data[4], data[5], data[6], data[7]]);
@@ -351,12 +479,7 @@ impl<'a> CotpHeader<'a> {
                 }
                 self.parameters.push(CotpParameter::Eot(eot));
             }
-            self.parameters.extend(Self::parse_parameters(
-                data,
-                fixed_end,
-                declared_end,
-                pdu_type,
-            )?);
+            self.parse_parameters(data, fixed_end, declared_end, pdu_type)?;
         } else {
             return Err(CotpParseError::InvalidTpduHeaderLength {
                 pdu: if pdu_type == CotpPduType::Data {
@@ -403,12 +526,7 @@ impl<'a> CotpHeader<'a> {
             self.raw_fixed_part = &data[2..fixed_end];
             self.parameters
                 .push(CotpParameter::TpduNumber(data[4] & 0x7F));
-            self.parameters.extend(Self::parse_parameters(
-                data,
-                fixed_end,
-                declared_end,
-                pdu_type,
-            )?);
+            self.parse_parameters(data, fixed_end, declared_end, pdu_type)?;
         } else if length >= 9 && length % 2 == 1 {
             let fixed_end = 10;
             validate_extended_credit_code("AK", data[1])?;
@@ -420,12 +538,7 @@ impl<'a> CotpHeader<'a> {
             self.raw_fixed_part = &data[2..fixed_end];
             self.parameters
                 .push(CotpParameter::TpduNumberExtended(number & 0x7FFF_FFFF));
-            self.parameters.extend(Self::parse_parameters(
-                data,
-                fixed_end,
-                declared_end,
-                pdu_type,
-            )?);
+            self.parse_parameters(data, fixed_end, declared_end, pdu_type)?;
         } else {
             return Err(CotpParseError::InvalidTpduHeaderLength { pdu: "AK", length });
         }
@@ -574,14 +687,28 @@ impl fmt::Display for CotpHeader<'_> {
     }
 }
 
-/// Decode the first RFC 1006 TPKT frame and its COTP header.
+/// The first COTP header of a TPKT, built: what the probe decided on before
+/// #404, kept as the reference of its differential test.
+#[cfg(test)]
+pub(crate) fn cotp_from_tpkt(payload: &[u8]) -> Option<CotpHeader<'_>> {
+    walk_tpkt::<Vec<CotpParameter<'_>>>(payload).map(Draft::into_header)
+}
+
+/// Probe: a TPKT whose COTP headers all pass the strict check. Nothing is
+/// kept of their parameters but a [`Fingerprint`], so nothing is allocated.
+pub(crate) fn is_tpkt_match(payload: &[u8]) -> bool {
+    walk_tpkt::<Fingerprint>(payload).is_some()
+}
+
+/// Decode the first RFC 1006 TPKT frame and its COTP header, once every TPDU
+/// the TPKT frames has passed the strict check.
 ///
 /// A TCP segment may contain bytes after the first TPKT (including another
 /// complete frame), so the declared TPKT boundary is used instead of requiring
 /// equality with the whole transport payload. LI delimits only the COTP
 /// header: CR/CC/DR, DT and ED may carry user data after it, while other TPDU
 /// types may be concatenated and are checked one by one.
-pub(crate) fn cotp_from_tpkt(payload: &[u8]) -> Option<CotpHeader<'_>> {
+fn walk_tpkt<'a, P: Parameters<'a>>(payload: &'a [u8]) -> Option<Draft<'a, P>> {
     const TPKT_HEADER_LEN: usize = 4;
     const TPKT_MIN_LEN: usize = 7;
 
@@ -595,7 +722,7 @@ pub(crate) fn cotp_from_tpkt(payload: &[u8]) -> Option<CotpHeader<'_>> {
     }
 
     let cotp_bytes = &payload[TPKT_HEADER_LEN..tpkt_len];
-    let (header, mut consumed) = CotpHeader::from_bytes(cotp_bytes).ok()?;
+    let (header, mut consumed) = Draft::<P>::from_bytes(cotp_bytes).ok()?;
     if !is_strict_cotp_header(&header) {
         return None;
     }
@@ -605,7 +732,7 @@ pub(crate) fn cotp_from_tpkt(payload: &[u8]) -> Option<CotpHeader<'_>> {
     }
 
     while consumed < cotp_bytes.len() {
-        let (next, next_consumed) = CotpHeader::from_bytes(&cotp_bytes[consumed..]).ok()?;
+        let (next, next_consumed) = Draft::<P>::from_bytes(&cotp_bytes[consumed..]).ok()?;
         if !is_strict_cotp_header(&next) || next_consumed == 0 {
             return None;
         }
@@ -629,13 +756,10 @@ fn cotp_may_consume_user_data(pdu_type: CotpPduType) -> bool {
     )
 }
 
-fn is_strict_cotp_header(header: &CotpHeader<'_>) -> bool {
+fn is_strict_cotp_header<'a, P: Parameters<'a>>(header: &Draft<'a, P>) -> bool {
     match header.pdu_type {
         CotpPduType::Data => match header.number_format {
-            Some(CotpNumberFormat::Class01Normal) => header
-                .parameters
-                .iter()
-                .any(|parameter| matches!(parameter, CotpParameter::TpduNumber(0))),
+            Some(CotpNumberFormat::Class01Normal) => header.parameters.has_tpdu_number_zero(),
             Some(CotpNumberFormat::Normal | CotpNumberFormat::Extended) => true,
             None | Some(CotpNumberFormat::Undetermined) => false,
         },
@@ -647,51 +771,13 @@ fn is_strict_cotp_header(header: &CotpHeader<'_>) -> bool {
             None | Some(CotpNumberFormat::Undetermined)
         ),
         CotpPduType::ConnectionRequest | CotpPduType::ConnectionConfirm => {
-            is_strict_connection_header(header)
+            header.parameters.is_strict_connection(header.class)
         }
         CotpPduType::DisconnectRequest
         | CotpPduType::DisconnectConfirm
         | CotpPduType::TpduError => true,
         CotpPduType::Other(_) => false,
     }
-}
-
-fn is_strict_connection_header(header: &CotpHeader<'_>) -> bool {
-    for parameter in &header.parameters {
-        if let CotpParameter::Other(code, _) = parameter {
-            // The tolerant CR decoder preserves unknown parameters as RFC 905
-            // permits. A detector cannot use that tolerance as evidence: only
-            // the defined connection parameters remain valid fingerprints.
-            if !matches!(
-                code,
-                0x85..=0x89 | 0x8B | 0xC1 | 0xC2 | 0xC4..=0xC7 | 0xF0 | 0xF2
-            ) {
-                return false;
-            }
-        }
-
-        // RFC 905 §13.3.4 exclut les TPDU de 8192 et 4096 octets (0x0D,
-        // 0x0C) de la classe 0. Le detecteur les tolere pourtant (#298) : le
-        // poste IEC 61850 de `iti_Sample_File_MMS_and_GOOSE.pcap` envoie un
-        // tel CR, que tshark decode, et la regle COTP est deja gardee par le
-        // port. Le repondeur choisit une taille valide dans son CC.
-        if header.class == 0
-            && matches!(
-                parameter,
-                CotpParameter::Checksum(_)
-                    | CotpParameter::AtnExtendedChecksum16(_)
-                    | CotpParameter::AtnExtendedChecksum32(_)
-                    | CotpParameter::Other(
-                        0x85..=0x89 | 0x8B | 0xC4..=0xC7 | 0xF0 | 0xF2,
-                        _
-                    )
-            )
-        {
-            return false;
-        }
-    }
-
-    true
 }
 
 #[cfg(test)]

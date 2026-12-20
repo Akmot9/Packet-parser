@@ -14,7 +14,7 @@ use crate::parse::application::protocols::ams::AmsPacket;
 use crate::parse::application::protocols::asterix::AsterixPacket;
 use crate::parse::application::protocols::bacnet::BacnetPacket;
 use crate::parse::application::protocols::bitcoin::BitcoinPacket;
-use crate::parse::application::protocols::cotp::cotp_from_tpkt;
+use crate::parse::application::protocols::cotp::is_tpkt_match;
 use crate::parse::application::protocols::dcerpc::DceRpcPdu;
 use crate::parse::application::protocols::dhcp::DhcpPacket;
 use crate::parse::application::protocols::dhcpv6::Dhcpv6Packet;
@@ -307,7 +307,7 @@ pub(super) fn probe_body(probe: ProbeId, payload: &[u8]) -> bool {
         ProbeId::Dhcpv6 => Dhcpv6Packet::try_from(payload).is_ok(),
         // TPKT : la longueur declaree doit tenir dans le segment.
         ProbeId::S7Comm => S7CommPacket::is_tcp_match(payload),
-        ProbeId::CotpTpkt => cotp_from_tpkt(payload).is_some(),
+        ProbeId::CotpTpkt => is_tpkt_match(payload),
         // Protocoles texte : tout le prefixe est valide en UTF-8, et l'oracle
         // du fuzz recopie le plafond.
         ProbeId::Ftp => FtpMessage::try_from(text).is_ok(),

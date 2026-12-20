@@ -161,7 +161,7 @@ pub(super) const fn first_bytes(probe: ProbeId) -> FirstBytes {
 
         // TPKT (RFC 1006), version 3. S7Comm : `extract_tpkt_header` passe
         // l'octet 0 a `validate_tpkt_version`, qui exige 0x03. COTP :
-        // `cotp_from_tpkt` refuse d'emblee `payload[0] != 3` (litteraux
+        // `is_tpkt_match` refuse d'emblee `payload[0] != 3` (litteraux
         // recopies).
         ProbeId::S7Comm | ProbeId::CotpTpkt => FirstBytes::only(&[0x03]),
 
