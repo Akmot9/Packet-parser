@@ -38,8 +38,24 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
   qu'une dependance de developpement de la crate (ses tests) : aucun
   utilisateur de la crate publiee n'etait expose.
 
+### Documentation
+
+- **`CONTRIBUTING.md` : un commit pousse apres la revue automatique est relu
+  avant la fusion** (#397), par une nouvelle demande de revue ou par une
+  relecture a la main notee dans la PR. La revue ne passe qu'a l'ouverture :
+  quatre PR du 2026-11-23 portaient chacune un commit que seul son auteur
+  avait lu. Ces quatre commits (`d7d40b9`, `8525b9c`, `69b3dbc`, `18c5bde`)
+  sont relus, sans constat sur ce que rend `parse` ; `parse_kerberos` et
+  `parse_netbios` ont ete fuzzes 300 s chacun sur `main` (17,4 et
+  42,2 millions d'executions, aucun arret).
+- **Kerberos : la rustdoc de `RecordLengthMismatch`** ne dit plus que le bit
+  reserve de la marque en releve : depuis la 13.4.0 il rend
+  `InvalidRecordMark`.
+
 ### Outillage
 
+- **`tools/verbench/run.sh`** : une liste d'affinite illisible (un `taskset`
+  sans `-cp`) laisse la mesure non epinglee au lieu d'arreter le releve.
 - **`tools/verbench` : releve refait jusqu'a la 13.4.1**, et avec lui
   `images/perf_by_version.svg`, la courbe du README. `perf_by_version.json`
   porte 53 mesures, les 52 versions publiees depuis la 1.0.0 et la copie
