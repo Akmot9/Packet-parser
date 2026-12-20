@@ -63,7 +63,9 @@ fn must_be_refused(data: &[u8]) -> bool {
         return true;
     }
     let mut info = &message[4..];
-    while !info.is_empty() {
+    // Un a trois octets nuls en fin de message sont du bourrage (MOP 4.0.0,
+    // §5.5.3).
+    while !(info.len() <= 3 && info.iter().all(|byte| *byte == 0)) {
         if info.len() < 3 || usize::from(info[2]) > info.len() - 3 {
             return true;
         }
@@ -104,8 +106,13 @@ fn exercise(data: &[u8]) {
                 system_id.receipt_number,
                 u16::from_le_bytes([message.body[1], message.body[2]])
             );
-            assert_eq!(3 + system_id.info.len(), message.body.len());
+            assert_eq!(
+                3 + system_id.info.len() + system_id.padding.len(),
+                message.body.len()
+            );
             assert!(inside(message.body, system_id.info));
+            assert!(system_id.padding.len() <= 3);
+            assert!(system_id.padding.iter().all(|byte| *byte == 0));
             // Les champs pavent la suite d'informations, sans une erreur.
             let mut consumed = 0;
             for field in system_id.fields() {

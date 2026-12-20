@@ -193,7 +193,10 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
   Les autres codes (Request ID, Boot, Counters, console, chargement) sont
   nommes sans etre decodes. Refus (`MopParseError`) : longueur coupee,
   nulle ou au-dela de la trame ; System ID sans ses champs fixes ; champ
-  d'information coupe ou qui deborde du message. Pas de sonde aveugle.
+  d'information coupe ou qui deborde du message. Un a trois octets nuls en
+  fin de System ID sont du bourrage (`MopSystemId::padding`), que la
+  version 4.0.0 de la specification (EK-DNA11-FS-001, 1992, §5.5.3) demande
+  d'accepter. Pas de sonde aveugle.
   Le format vient de deux specifications de Digital Equipment Corporation,
   relues pour tout ce qui est decode : *Maintenance Operations
   Functional Specification* (AA-X436A-TK, 1983, MOP 3.0.0, §5 et annexes A

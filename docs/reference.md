@@ -212,7 +212,9 @@ serialized):
   fields (16-bit type, 8-bit length, borrowed value), with typed accessors
   where the specification fixes the length (maintenance version, functions
   bitmap, hardware address, 16-bit sizes and timer, one-byte device,
-  processor and data link types). The other messages are named, not decoded.
+  processor and data link types), and the one to three zero bytes of padding
+  that MOP 4.0.0 (§5.5.3) lets a System ID end with. The other messages are
+  named, not decoded.
   Wireshark has no MOP dissector: the golden test pins a byte-by-byte reading
   of the DEC specifications (AA-X436A-TK and AA-Y298A-TK, 1983). Never probed
   blindly: a length and a code prove nothing without the EtherType

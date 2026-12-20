@@ -28,8 +28,9 @@ pub enum MopParseError {
     #[error("MOP System ID truncated: expected at least {expected} bytes, got {actual} bytes")]
     TruncatedSystemId { expected: usize, actual: usize },
 
-    /// Il reste un ou deux octets apres le dernier champ d'information : pas
-    /// de quoi lire un type et une longueur.
+    /// Il reste un ou deux octets apres le dernier champ d'information, et
+    /// ils ne sont pas tous nuls : ni le bourrage que MOP 4.0.0 admet en fin
+    /// de System ID, ni de quoi lire un type et une longueur.
     #[error(
         "MOP info field truncated at offset {offset}: {remaining} bytes left, expected at least 3"
     )]

@@ -26,6 +26,11 @@
 //!   octet de poids faible d'abord, puis des zeros jusqu'au minimum
 //!   Ethernet).
 //!
+//! Un point vient de la version suivante, *DNA Maintenance Operations
+//! Functional Specification*, EK-DNA11-FS-001, juin 1992, MOP 4.0.0, §5.5.3 :
+//! un System ID peut finir par un a trois octets nuls de bourrage (PAD), qu'un
+//! emetteur conforme ne met pas mais qu'un recepteur doit accepter.
+//!
 //! Recoupees avec une source independante, `usr.sbin/mopd/common/mopdef.h`
 //! de NetBSD (Mats O Jansson, 1993-95) : memes codes de message, memes types
 //! d'information. Les deux sources ne se contredisent nulle part sur ce que
@@ -464,8 +469,17 @@ pub struct MopSystemId<'a> {
     /// RECEIPT NUMBER : le numero de recu de la demande a laquelle le
     /// message repond.
     pub receipt_number: u16,
-    /// OTHER INFO : la suite des champs d'information, brute.
+    /// OTHER INFO : la suite des champs d'information, brute, sans le
+    /// bourrage.
     pub info: &'a [u8],
+    /// PAD : un a trois octets nuls en fin de message, que la version 4.0.0
+    /// de la specification (§5.5.3) demande d'accepter « for compatibility
+    /// with certain existing implementations ». Vide le plus souvent.
+    ///
+    /// Trois octets nuls se liraient aussi comme un champ de type 0 et de
+    /// longueur nulle : aucune des deux versions ne definit ce type, ils
+    /// sont lus comme du bourrage.
+    pub padding: &'a [u8],
 }
 
 impl<'a> MopSystemId<'a> {
@@ -540,14 +554,15 @@ impl<'a> TryFrom<&'a [u8]> for MopMessage<'a> {
 
     /// Decode ce qui suit l'EtherType. Refuse une longueur coupee, nulle ou
     /// au-dela de la trame et, pour un System ID, des champs fixes coupes
-    /// ou un champ d'information qui deborde du message.
+    /// ou un champ d'information qui deborde du message. Un a trois octets
+    /// nuls en fin de System ID sont du bourrage, pas une erreur.
     fn try_from(packet: &'a [u8]) -> Result<Self, Self::Error> {
         let (data_length, after_length) = checks::split_length(packet)?;
         let (message, padding) = checks::split_message(after_length, data_length)?;
         let (code, body) = checks::split_code(message)?;
         let code = MopCode::from(code);
         if code == MopCode::SystemId {
-            checks::validate_info_fields(checks::split_system_id(body)?.fields())?;
+            checks::split_system_id(body)?;
         }
 
         Ok(MopMessage {
@@ -560,7 +575,7 @@ impl<'a> TryFrom<&'a [u8]> for MopMessage<'a> {
 }
 
 mod checks {
-    use super::{MopInfoField, MopInfoFields, MopInfoType, MopSystemId};
+    use super::{MopInfoField, MopInfoType, MopSystemId};
     use crate::errors::internet::mop::MopParseError;
 
     /// La longueur des donnees, prefixee par la liaison Ethernet de DNA.
@@ -605,20 +620,37 @@ mod checks {
             .ok_or(MopParseError::MissingCode)
     }
 
-    /// Les champs fixes d'un System ID et la suite des champs
-    /// d'information. Les longueurs de l'erreur comptent l'octet de code.
+    /// Bourrage admis en fin de System ID (MOP 4.0.0, §5.5.3).
+    pub(super) const MAX_PADDING: usize = 3;
+
+    /// Les champs fixes d'un System ID, la suite des champs d'information
+    /// et le bourrage. Parcourt tous les champs : le premier qui est coupe
+    /// ou qui deborde fait refuser le message. Les longueurs de l'erreur des
+    /// champs fixes comptent l'octet de code.
     pub(super) fn split_system_id(body: &[u8]) -> Result<MopSystemId<'_>, MopParseError> {
-        let (fixed, info) = body.split_first_chunk::<SYSTEM_ID_FIXED>().ok_or(
+        let (fixed, after_fixed) = body.split_first_chunk::<SYSTEM_ID_FIXED>().ok_or(
             MopParseError::TruncatedSystemId {
                 expected: 1 + SYSTEM_ID_FIXED,
                 actual: body.len().saturating_add(1),
             },
         )?;
+        let mut remaining = after_fixed;
+        while !is_padding(remaining) {
+            let offset = after_fixed.len() - remaining.len();
+            (_, _, remaining) = split_info_field(remaining, offset)?;
+        }
+        let (info, padding) = after_fixed.split_at(after_fixed.len() - remaining.len());
         Ok(MopSystemId {
             reserved: fixed[0],
             receipt_number: u16::from_le_bytes([fixed[1], fixed[2]]),
             info,
+            padding,
         })
+    }
+
+    /// La fin d'un System ID : plus rien, ou un a trois octets nuls.
+    fn is_padding(remaining: &[u8]) -> bool {
+        remaining.len() <= MAX_PADDING && remaining.iter().all(|byte| *byte == 0)
     }
 
     /// Le premier champ d'information de `remaining`, le nombre d'octets
@@ -652,15 +684,6 @@ mod checks {
             INFO_HEADER + declared,
             rest,
         ))
-    }
-
-    /// Parcourt tous les champs : le premier qui est coupe ou qui deborde
-    /// fait refuser le message.
-    pub(super) fn validate_info_fields(fields: MopInfoFields<'_>) -> Result<(), MopParseError> {
-        for field in fields {
-            field?;
-        }
-        Ok(())
     }
 }
 
@@ -816,7 +839,34 @@ mod tests {
         let system_id = message.system_id().expect("System ID");
         assert_eq!(system_id.receipt_number, 0x1234);
         assert_eq!(system_id.fields().count(), 0);
-        // Deux octets apres les champs fixes : ni type ni longueur complets.
+        // Un a trois octets nuls en fin de message : le bourrage que MOP
+        // 4.0.0 (§5.5.3) demande d'accepter, apres des champs ou sans champ.
+        for padding in 1..=3_usize {
+            let mut bytes = vec![0, 0x00, 0x07, 0x00, 0x34, 0x12, 0x64, 0x00, 0x01, 0x79];
+            bytes.extend(std::iter::repeat_n(0, padding));
+            bytes[0] = u8::try_from(bytes.len() - 2).expect("longueur");
+            let message = MopMessage::try_from(bytes.as_slice()).expect("MOP");
+            let system_id = message.system_id().expect("System ID");
+            assert_eq!(system_id.info, &[0x64, 0x00, 0x01, 0x79]);
+            assert_eq!(system_id.padding.len(), padding);
+            assert_eq!(system_id.fields().count(), 1);
+
+            let mut bytes = vec![0, 0x00, 0x07, 0x00, 0x34, 0x12];
+            bytes.extend(std::iter::repeat_n(0, padding));
+            bytes[0] = u8::try_from(bytes.len() - 2).expect("longueur");
+            let message = MopMessage::try_from(bytes.as_slice()).expect("MOP");
+            let system_id = message.system_id().expect("System ID");
+            assert!(system_id.info.is_empty());
+            assert_eq!(system_id.padding.len(), padding);
+        }
+        // Quatre octets nuls : un champ de type 0 et de longueur nulle, puis
+        // un octet de bourrage.
+        let message = MopMessage::try_from(&[0x08, 0x00, 0x07, 0x00, 0x34, 0x12, 0, 0, 0, 0][..])
+            .expect("MOP");
+        let system_id = message.system_id().expect("System ID");
+        assert_eq!((system_id.info.len(), system_id.padding.len()), (3, 1));
+        // Deux octets apres les champs fixes, dont un non nul : ni bourrage,
+        // ni type et longueur complets.
         assert_eq!(
             MopMessage::try_from(&[0x06, 0x00, 0x07, 0x00, 0x00, 0x00, 0x01, 0x00][..]),
             Err(MopParseError::TruncatedInfoField {
@@ -845,6 +895,7 @@ mod tests {
             reserved: 0,
             receipt_number: 0,
             info: &overflow[6..15],
+            padding: &[],
         };
         let mut fields = system_id.fields();
         assert_eq!(
