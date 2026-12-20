@@ -303,7 +303,7 @@ pub(super) fn probe_body(probe: ProbeId, payload: &[u8]) -> bool {
     let text = &payload[..payload.len().min(PROBE_CAP)];
     match probe {
         // Le message doit paver exactement le datagramme ou le segment.
-        ProbeId::Snmp => SnmpPacket::try_from(payload).is_ok(),
+        ProbeId::Snmp => SnmpPacket::is_match(payload),
         ProbeId::Dhcpv6 => Dhcpv6Packet::try_from(payload).is_ok(),
         // TPKT : la longueur declaree doit tenir dans le segment.
         ProbeId::S7Comm => S7CommPacket::is_tcp_match(payload),
@@ -445,7 +445,7 @@ pub(super) fn probe_body(probe: ProbeId, payload: &[u8]) -> bool {
         // peut deborder du segment.
         ProbeId::Rdp => RdpPacket::is_match(payload),
         // Un APDU peut deborder du segment.
-        ProbeId::Iec104 => Iec104Packet::try_from(payload).is_ok(),
+        ProbeId::Iec104 => Iec104Packet::is_match(payload),
         // La longueur de l'en-tete IKE couvre tout le message. Nu (UDP 500) ou
         // derriere le marqueur non-ESP (UDP 4500).
         ProbeId::Ike => IkePacket::is_udp_match(payload),

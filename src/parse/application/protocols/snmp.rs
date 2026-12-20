@@ -158,42 +158,66 @@ impl<'a> TryFrom<&'a [u8]> for SnmpPacket<'a> {
     type Error = SnmpError;
 
     fn try_from(packet: &'a [u8]) -> Result<Self, Self::Error> {
-        validate_snmp_min_length(packet)?;
-
-        let mut offset = 0usize;
-        let message = read_tlv(packet, &mut offset, "message")?;
-        validate_tag("message", message.tag, ASN1_SEQUENCE_TAG)?;
-        validate_no_trailing("message", offset, packet.len())?;
-
-        let mut message_offset = 0usize;
-        let version = read_integer_field(message.value, &mut message_offset, "version")?;
-        let version = validate_version(version)?;
-
-        let parsed_message = match version {
-            SnmpVersion::V1 | SnmpVersion::V2c => {
-                parse_v1_v2c_message(message.value, &mut message_offset, version)?
-            }
-            SnmpVersion::V3 => parse_v3_message(message.value, &mut message_offset)?,
-        };
-        validate_no_trailing("message body", message_offset, message.value.len())?;
-
-        Ok(SnmpPacket {
-            version,
-            message: parsed_message,
-        })
+        parse_packet(packet, Bindings::Keep)
     }
+}
+
+impl SnmpPacket<'_> {
+    /// Sonde : la decision de `SnmpPacket::try_from`, sans garder les
+    /// variable bindings, donc sans allouer.
+    pub(crate) fn is_match(packet: &[u8]) -> bool {
+        parse_packet(packet, Bindings::Discard).is_ok()
+    }
+}
+
+/// Ce que le parcours fait des variable bindings qu'il a valides : le
+/// decodeur les garde, la sonde les jette. Tout le reste est commun.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Bindings {
+    Keep,
+    Discard,
+}
+
+/// Le parcours d'un message SNMP, commun au decodeur et a la sonde : memes
+/// controles, dans le meme ordre. Avec [`Bindings::Discard`], le message
+/// rendu a des listes vides et rien n'est alloue.
+fn parse_packet(packet: &[u8], bindings: Bindings) -> Result<SnmpPacket<'_>, SnmpError> {
+    validate_snmp_min_length(packet)?;
+
+    let mut offset = 0usize;
+    let message = read_tlv(packet, &mut offset, "message")?;
+    validate_tag("message", message.tag, ASN1_SEQUENCE_TAG)?;
+    validate_no_trailing("message", offset, packet.len())?;
+
+    let mut message_offset = 0usize;
+    let version = read_integer_field(message.value, &mut message_offset, "version")?;
+    let version = validate_version(version)?;
+
+    let parsed_message = match version {
+        SnmpVersion::V1 | SnmpVersion::V2c => {
+            parse_v1_v2c_message(message.value, &mut message_offset, version, bindings)?
+        }
+        SnmpVersion::V3 => parse_v3_message(message.value, &mut message_offset, bindings)?,
+    };
+    validate_no_trailing("message body", message_offset, message.value.len())?;
+
+    Ok(SnmpPacket {
+        version,
+        message: parsed_message,
+    })
 }
 
 fn parse_v1_v2c_message<'a>(
     body: &'a [u8],
     offset: &mut usize,
     version: SnmpVersion,
+    bindings: Bindings,
 ) -> Result<SnmpMessage<'a>, SnmpError> {
     let community = read_tlv(body, offset, "community")?;
     validate_tag("community", community.tag, ASN1_OCTET_STRING_TAG)?;
 
     let pdu_tlv = read_tlv(body, offset, "pdu")?;
-    let pdu = parse_pdu(pdu_tlv, version)?;
+    let pdu = parse_pdu(pdu_tlv, version, bindings)?;
 
     Ok(SnmpMessage::V1V2c(SnmpV1V2cMessage {
         community: community.value,
@@ -201,7 +225,11 @@ fn parse_v1_v2c_message<'a>(
     }))
 }
 
-fn parse_v3_message<'a>(body: &'a [u8], offset: &mut usize) -> Result<SnmpMessage<'a>, SnmpError> {
+fn parse_v3_message<'a>(
+    body: &'a [u8],
+    offset: &mut usize,
+    bindings: Bindings,
+) -> Result<SnmpMessage<'a>, SnmpError> {
     let header = read_tlv(body, offset, "v3_header_data")?;
     validate_tag("v3_header_data", header.tag, ASN1_SEQUENCE_TAG)?;
     let (message_id, max_size, flags, security_model) = parse_v3_header_data(header.value)?;
@@ -218,7 +246,7 @@ fn parse_v3_message<'a>(body: &'a [u8], offset: &mut usize) -> Result<SnmpMessag
     // avant toute lecture du contenu, exactement comme le `match` historique.
     validate_v3_data_tag(data.tag)?;
     let data = match data.tag {
-        ASN1_SEQUENCE_TAG => SnmpV3Data::ScopedPdu(parse_scoped_pdu(data.value)?),
+        ASN1_SEQUENCE_TAG => SnmpV3Data::ScopedPdu(parse_scoped_pdu(data.value, bindings)?),
         // validate_v3_data_tag garantit que le seul autre tag possible est
         // ASN1_OCTET_STRING_TAG (ScopedPDU chiffrée).
         _ => SnmpV3Data::EncryptedPdu(data.value),
@@ -248,7 +276,10 @@ fn parse_v3_header_data(header: &[u8]) -> Result<(i64, i64, &[u8], i64), SnmpErr
     Ok((message_id, max_size, flags.value, security_model))
 }
 
-fn parse_scoped_pdu<'a>(value: &'a [u8]) -> Result<SnmpScopedPdu<'a>, SnmpError> {
+fn parse_scoped_pdu<'a>(
+    value: &'a [u8],
+    bindings: Bindings,
+) -> Result<SnmpScopedPdu<'a>, SnmpError> {
     let mut offset = 0usize;
 
     let context_engine_id = read_tlv(value, &mut offset, "v3_context_engine_id")?;
@@ -262,7 +293,7 @@ fn parse_scoped_pdu<'a>(value: &'a [u8]) -> Result<SnmpScopedPdu<'a>, SnmpError>
     validate_tag("v3_context_name", context_name.tag, ASN1_OCTET_STRING_TAG)?;
 
     let pdu = read_tlv(value, &mut offset, "v3_scoped_pdu")?;
-    let pdu = parse_pdu(pdu, SnmpVersion::V3)?;
+    let pdu = parse_pdu(pdu, SnmpVersion::V3, bindings)?;
     validate_no_trailing("v3_scoped_pdu", offset, value.len())?;
 
     Ok(SnmpScopedPdu {
@@ -272,12 +303,16 @@ fn parse_scoped_pdu<'a>(value: &'a [u8]) -> Result<SnmpScopedPdu<'a>, SnmpError>
     })
 }
 
-fn parse_pdu<'a>(tlv: BerTlv<'a>, version: SnmpVersion) -> Result<SnmpPdu<'a>, SnmpError> {
+fn parse_pdu<'a>(
+    tlv: BerTlv<'a>,
+    version: SnmpVersion,
+    bindings: Bindings,
+) -> Result<SnmpPdu<'a>, SnmpError> {
     let pdu_type = validate_pdu_type(tlv.tag, version)?;
     let payload = if pdu_type == SnmpPduType::TrapV1 {
-        parse_trap_v1_pdu(tlv.value)?
+        parse_trap_v1_pdu(tlv.value, bindings)?
     } else {
-        parse_standard_pdu(tlv.value)?
+        parse_standard_pdu(tlv.value, bindings)?
     };
 
     Ok(SnmpPdu {
@@ -287,7 +322,10 @@ fn parse_pdu<'a>(tlv: BerTlv<'a>, version: SnmpVersion) -> Result<SnmpPdu<'a>, S
     })
 }
 
-fn parse_standard_pdu<'a>(value: &'a [u8]) -> Result<SnmpPduPayload<'a>, SnmpError> {
+fn parse_standard_pdu<'a>(
+    value: &'a [u8],
+    bindings: Bindings,
+) -> Result<SnmpPduPayload<'a>, SnmpError> {
     let mut offset = 0usize;
     let request_id = read_integer_field(value, &mut offset, "request_id")?;
     let error_status = read_integer_field(value, &mut offset, "error_status")?;
@@ -295,7 +333,7 @@ fn parse_standard_pdu<'a>(value: &'a [u8]) -> Result<SnmpPduPayload<'a>, SnmpErr
 
     let varbind_list = read_tlv(value, &mut offset, "variable_bindings")?;
     validate_tag("variable_bindings", varbind_list.tag, ASN1_SEQUENCE_TAG)?;
-    let variable_bindings = parse_variable_bindings(varbind_list.value)?;
+    let variable_bindings = parse_variable_bindings(varbind_list.value, bindings)?;
     validate_no_trailing("standard_pdu", offset, value.len())?;
 
     Ok(SnmpPduPayload::Standard {
@@ -306,7 +344,10 @@ fn parse_standard_pdu<'a>(value: &'a [u8]) -> Result<SnmpPduPayload<'a>, SnmpErr
     })
 }
 
-fn parse_trap_v1_pdu<'a>(value: &'a [u8]) -> Result<SnmpPduPayload<'a>, SnmpError> {
+fn parse_trap_v1_pdu<'a>(
+    value: &'a [u8],
+    bindings: Bindings,
+) -> Result<SnmpPduPayload<'a>, SnmpError> {
     let mut offset = 0usize;
 
     let enterprise = read_tlv(value, &mut offset, "trap_enterprise")?;
@@ -329,7 +370,7 @@ fn parse_trap_v1_pdu<'a>(value: &'a [u8]) -> Result<SnmpPduPayload<'a>, SnmpErro
 
     let varbind_list = read_tlv(value, &mut offset, "variable_bindings")?;
     validate_tag("variable_bindings", varbind_list.tag, ASN1_SEQUENCE_TAG)?;
-    let variable_bindings = parse_variable_bindings(varbind_list.value)?;
+    let variable_bindings = parse_variable_bindings(varbind_list.value, bindings)?;
     validate_no_trailing("trap_v1_pdu", offset, value.len())?;
 
     Ok(SnmpPduPayload::TrapV1 {
@@ -342,7 +383,10 @@ fn parse_trap_v1_pdu<'a>(value: &'a [u8]) -> Result<SnmpPduPayload<'a>, SnmpErro
     })
 }
 
-fn parse_variable_bindings<'a>(value: &'a [u8]) -> Result<Vec<SnmpVarBind<'a>>, SnmpError> {
+fn parse_variable_bindings<'a>(
+    value: &'a [u8],
+    bindings: Bindings,
+) -> Result<Vec<SnmpVarBind<'a>>, SnmpError> {
     let mut offset = 0usize;
     let mut variable_bindings = Vec::new();
 
@@ -358,10 +402,12 @@ fn parse_variable_bindings<'a>(value: &'a [u8]) -> Result<Vec<SnmpVarBind<'a>>, 
         let parsed_value = parse_snmp_value(value_tlv)?;
         validate_no_trailing("varbind", varbind_offset, varbind.value.len())?;
 
-        variable_bindings.push(SnmpVarBind {
-            oid: oid.value,
-            value: parsed_value,
-        });
+        if bindings == Bindings::Keep {
+            variable_bindings.push(SnmpVarBind {
+                oid: oid.value,
+                value: parsed_value,
+            });
+        }
     }
 
     Ok(variable_bindings)

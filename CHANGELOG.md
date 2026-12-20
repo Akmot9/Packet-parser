@@ -54,6 +54,13 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
 
 ### Change
 
+- **Les sondes IEC 104 et SNMP ne gardent plus ce qu'elles valident**
+  (#405, suite). Chacune suit le parcours de son decodeur, qui prend un
+  mode « jeter » : les memes controles, dans le meme ordre, sans les
+  `Vec` d'APDU, d'objets d'information et de variable bindings. Sur
+  `pcaps_exemple/` : IEC 104 1,95 allocation par trame et SNMP 0,39 avant,
+  0 apres ; le corpus entier passe de 3 818 allocations a 2 880. Les
+  decodeurs publics rendent les memes valeurs et les memes erreurs.
 - **Les sondes IKE, NBNS et RTPS ne construisent plus le paquet** (#405,
   suite). Chacune partage son parcours avec son decodeur (`walk_message`
   pour IKE et pour RTPS, `walk_nbns`) : memes controles, dans le meme ordre,
