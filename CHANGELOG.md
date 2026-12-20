@@ -54,6 +54,13 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
 
 ### Change
 
+- **La sonde COTP sous TPKT ne garde plus les parametres** (#404, suite).
+  Le decodage d'un en-tete est generique sur l'endroit ou vont ses
+  parametres : `CotpHeader::from_bytes` les garde dans son `Vec`, la sonde
+  n'en retient qu'une empreinte, les trois faits que sa garde stricte lit.
+  Sur `pcaps_exemple/` : 264 allocations pour 264 trames COTP avant, 0
+  apres ; le corpus entier passe de 2 578 allocations a 2 314.
+  `CotpHeader` rend les memes valeurs et les memes erreurs.
 - **Les deux sondes PostgreSQL ne construisent plus le paquet** (#405,
   suite) : la sonde aveugle et celle du port suivent le parcours du
   decodeur (`walk_packet`) et n'en retiennent que leur verdict, message par
