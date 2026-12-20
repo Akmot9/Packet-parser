@@ -306,7 +306,7 @@ pub(super) fn probe_body(probe: ProbeId, payload: &[u8]) -> bool {
         ProbeId::Snmp => SnmpPacket::try_from(payload).is_ok(),
         ProbeId::Dhcpv6 => Dhcpv6Packet::try_from(payload).is_ok(),
         // TPKT : la longueur declaree doit tenir dans le segment.
-        ProbeId::S7Comm => S7CommPacket::try_from(payload).is_ok(),
+        ProbeId::S7Comm => S7CommPacket::is_tcp_match(payload),
         ProbeId::CotpTpkt => cotp_from_tpkt(payload).is_some(),
         // Protocoles texte : tout le prefixe est valide en UTF-8, et l'oracle
         // du fuzz recopie le plafond.
