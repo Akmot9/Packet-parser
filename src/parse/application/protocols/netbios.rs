@@ -172,61 +172,128 @@ impl<'a> TryFrom<&'a [u8]> for NbnsPacket<'a> {
     type Error = NbnsError;
 
     fn try_from(packet: &'a [u8]) -> Result<Self, NbnsError> {
-        validate_nbns_min_length(packet)?;
-
-        let transaction_id = u16::from_be_bytes([packet[0], packet[1]]);
-        let flags = extract_nbns_flags(u16::from_be_bytes([packet[2], packet[3]]))?;
-        let [
-            question_count,
-            answer_count,
-            authority_count,
-            additional_count,
-        ] = extract_nbns_counts(packet, &flags)?;
-
-        let mut offset = NBNS_HEADER_LENGTH;
-
-        let mut questions = Vec::with_capacity(bounded_capacity(
-            question_count as usize,
-            packet.len() - offset,
-            NBNS_QUESTION_MIN_LENGTH,
-        ));
-        for _ in 0..question_count {
-            let (question, next) = extract_nbns_question(packet, offset)?;
-            questions.push(question);
-            offset = next;
-        }
-
-        let record_count =
-            answer_count as usize + authority_count as usize + additional_count as usize;
-        // Sans aucun compteur, c'est la reponse negative du §4.2.14 : son
-        // schema porte un enregistrement NULL que les compteurs taisent.
-        let is_literal_negative_response = question_count == 0 && record_count == 0;
-        let record_count = record_count.max(usize::from(is_literal_negative_response));
-        let mut resource_records = Vec::with_capacity(bounded_capacity(
-            record_count,
-            packet.len().saturating_sub(offset),
-            NBNS_RECORD_MIN_LENGTH,
-        ));
-        for _ in 0..record_count {
-            let (record, next) = extract_nbns_record(packet, offset)?;
-            resource_records.push(record);
-            offset = next;
-        }
-        if let (true, [record]) = (is_literal_negative_response, resource_records.as_slice()) {
-            validate_nbns_literal_negative_response(packet, record, offset)?;
-        }
-
+        let mut questions = Vec::new();
+        let mut resource_records = Vec::new();
+        let header = walk_nbns(packet, |item, expected, remaining| match item {
+            // Chaque liste est reservee a son premier element, a la taille
+            // que le parcours annonce : un paquet refuse avant n'alloue
+            // rien.
+            NbnsItem::Question(question) => {
+                if questions.is_empty() {
+                    questions.reserve_exact(bounded_capacity(
+                        expected,
+                        remaining,
+                        NBNS_QUESTION_MIN_LENGTH,
+                    ));
+                }
+                questions.push(question);
+            }
+            NbnsItem::Record(record) => {
+                if resource_records.is_empty() {
+                    resource_records.reserve_exact(bounded_capacity(
+                        expected,
+                        remaining,
+                        NBNS_RECORD_MIN_LENGTH,
+                    ));
+                }
+                resource_records.push(record);
+            }
+        })?;
         Ok(NbnsPacket {
-            transaction_id,
-            flags,
-            question_count,
-            answer_count,
-            authority_count,
-            additional_count,
+            transaction_id: header.transaction_id,
+            flags: header.flags,
+            question_count: header.counts[0],
+            answer_count: header.counts[1],
+            authority_count: header.counts[2],
+            additional_count: header.counts[3],
             questions,
             resource_records,
         })
     }
+}
+
+impl NbnsPacket<'_> {
+    /// Sonde : la decision de `NbnsPacket::try_from`, sans construire le
+    /// paquet.
+    pub(crate) fn is_match(packet: &[u8]) -> bool {
+        walk_nbns(packet, |_, _, _| {}).is_ok()
+    }
+}
+
+/// Une question ou un enregistrement, tels que [`walk_nbns`] les rend.
+enum NbnsItem<'a> {
+    Question(NbnsQuestion<'a>),
+    Record(NbnsResourceRecord<'a>),
+}
+
+/// L'en-tete que [`walk_nbns`] rend ; les compteurs dans l'ordre du wire.
+struct NbnsWalked {
+    transaction_id: u16,
+    flags: NbnsFlags,
+    counts: [u16; 4],
+}
+
+/// Le parcours d'un paquet NBNS, commun au decodeur et a la sonde : memes
+/// controles, dans le meme ordre. Chaque element passe a `sink` avec le
+/// nombre d'elements attendus dans sa liste et les octets qui restaient a
+/// son debut : le decodeur s'en sert pour reserver, la sonde jette tout et
+/// n'alloue rien.
+fn walk_nbns<'a>(
+    packet: &'a [u8],
+    mut sink: impl FnMut(NbnsItem<'a>, usize, usize),
+) -> Result<NbnsWalked, NbnsError> {
+    validate_nbns_min_length(packet)?;
+
+    let transaction_id = u16::from_be_bytes([packet[0], packet[1]]);
+    let flags = extract_nbns_flags(u16::from_be_bytes([packet[2], packet[3]]))?;
+    let [
+        question_count,
+        answer_count,
+        authority_count,
+        additional_count,
+    ] = extract_nbns_counts(packet, &flags)?;
+
+    let mut offset = NBNS_HEADER_LENGTH;
+
+    for _ in 0..question_count {
+        let (question, next) = extract_nbns_question(packet, offset)?;
+        sink(
+            NbnsItem::Question(question),
+            question_count as usize,
+            packet.len().saturating_sub(offset),
+        );
+        offset = next;
+    }
+
+    let record_count = answer_count as usize + authority_count as usize + additional_count as usize;
+    // Sans aucun compteur, c'est la reponse negative du §4.2.14 : son
+    // schema porte un enregistrement NULL que les compteurs taisent.
+    let is_literal_negative_response = question_count == 0 && record_count == 0;
+    let record_count = record_count.max(usize::from(is_literal_negative_response));
+    for _ in 0..record_count {
+        let (record, next) = extract_nbns_record(packet, offset)?;
+        // La reponse negative litterale n'a qu'un enregistrement.
+        if is_literal_negative_response {
+            validate_nbns_literal_negative_response(packet, &record, next)?;
+        }
+        sink(
+            NbnsItem::Record(record),
+            record_count,
+            packet.len().saturating_sub(offset),
+        );
+        offset = next;
+    }
+
+    Ok(NbnsWalked {
+        transaction_id,
+        flags,
+        counts: [
+            question_count,
+            answer_count,
+            authority_count,
+            additional_count,
+        ],
+    })
 }
 
 /// Type de message NBSS (RFC 1002 §4.3.1).
