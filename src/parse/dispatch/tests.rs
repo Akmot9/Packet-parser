@@ -3723,3 +3723,96 @@ fn iec104_snmp_probes_agree_with_their_decoders() {
         assert!(refused > 100_000, "{name} : {refused} payloads refuses");
     }
 }
+
+/// #405, suite : les deux sondes PostgreSQL ne construisent plus le paquet.
+/// Elles suivent le parcours du decodeur et n'en retiennent que leur
+/// verdict ; chacune doit rendre la decision de son ecriture d'avant, sur
+/// le paquet decode, pour tout payload : ceux du corpus, leurs troncatures,
+/// leurs alterations d'un octet et leurs repetitions.
+#[test]
+fn postgresql_probes_agree_with_their_decoder() {
+    use crate::parse::application::protocols::postgresql::{
+        is_likely_postgresql_payload, is_likely_postgresql_payload_by_decoding,
+        is_plausible_postgresql_payload, is_plausible_postgresql_payload_by_decoding,
+    };
+
+    type Decision = fn(&[u8]) -> bool;
+    let pairs: [(&str, Decision, Decision); 2] = [
+        (
+            "PostgreSQL aveugle",
+            is_likely_postgresql_payload,
+            is_likely_postgresql_payload_by_decoding,
+        ),
+        (
+            "PostgreSQL sur son port",
+            is_plausible_postgresql_payload,
+            is_plausible_postgresql_payload_by_decoding,
+        ),
+    ];
+    // Par sonde : payloads acceptes et refuses.
+    let mut seen = [(0_usize, 0_usize); 2];
+    let mut check = |payload: &[u8]| -> bool {
+        let mut any = false;
+        for (index, (name, probe, decoder)) in pairs.iter().enumerate() {
+            let decoded = decoder(payload);
+            assert_eq!(probe(payload), decoded, "{name} : {payload:02x?}");
+            if decoded {
+                seen[index].0 += 1;
+                any = true;
+            } else {
+                seen[index].1 += 1;
+            }
+        }
+        any
+    };
+
+    check(&[]);
+    // La reponse d'un octet a SSLRequest, et un octet qui n'en est pas une.
+    check(b"S");
+    check(b"N");
+    check(b"X");
+    let corpus = corpus_payloads(96);
+    for (index, payload) in corpus.iter().enumerate() {
+        // Les variantes de tout payload qu'une des sondes accepte, et d'un
+        // autre sur vingt-neuf. Chaque octet des 48 premiers, ou vivent le
+        // type, la longueur et le debut du premier message ; au-dela, des
+        // positions espacees.
+        if !check(payload) && index % 29 != 0 {
+            continue;
+        }
+        let step = payload.len().div_ceil(48).max(1);
+        let mut mutated = payload.clone();
+        let positions = (0..payload.len().min(48)).chain((48..payload.len()).step_by(step));
+        for position in positions {
+            check(&payload[..position]);
+            let original = payload[position];
+            for value in [
+                original ^ 0x01,
+                original ^ 0x80,
+                0x00,
+                0xff,
+                original.wrapping_add(1),
+                original.wrapping_sub(1),
+            ] {
+                mutated[position] = value;
+                check(&mutated);
+            }
+            mutated[position] = original;
+        }
+        // Un octet de plus, puis le payload deux fois de suite.
+        mutated.push(0);
+        check(&mutated);
+        mutated.pop();
+        mutated.extend_from_slice(payload);
+        check(&mutated);
+    }
+    if corpus.is_empty() {
+        return;
+    }
+    // Le corpus est bien celui du depot, et chaque sonde a rendu ses deux
+    // decisions.
+    for ((name, ..), (accepted, refused)) in pairs.iter().zip(seen) {
+        assert!(accepted > 15_000, "{name} : {accepted} payloads acceptes");
+        assert!(refused > 100_000, "{name} : {refused} payloads refuses");
+    }
+}

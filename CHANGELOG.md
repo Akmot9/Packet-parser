@@ -54,6 +54,13 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
 
 ### Change
 
+- **Les deux sondes PostgreSQL ne construisent plus le paquet** (#405,
+  suite) : la sonde aveugle et celle du port suivent le parcours du
+  decodeur (`walk_packet`) et n'en retiennent que leur verdict, message par
+  message. Sur `pcaps_exemple/` : 313 allocations pour 278 trames avant, 13
+  apres, celles des parametres d'un message de demarrage ; le corpus entier
+  passe de 2 880 allocations a 2 578. Le decodeur public rend les memes
+  valeurs et les memes erreurs.
 - **Les sondes IEC 104 et SNMP ne gardent plus ce qu'elles valident**
   (#405, suite). Chacune suit le parcours de son decodeur, qui prend un
   mode « jeter » : les memes controles, dans le meme ordre, sans les

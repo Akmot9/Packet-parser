@@ -38,6 +38,42 @@ pub(crate) fn is_likely_postgresql_payload(payload: &[u8]) -> bool {
     if !has_plausible_first_message_header(payload) {
         return false;
     }
+    let mut verdict = Verdict::default();
+    walk_packet(payload, &mut verdict).is_ok()
+        && verdict.messages > 0
+        && verdict.incompatible == 0
+        && verdict.strong > 0
+}
+
+/// Ce que les sondes retiennent des messages d'un segment, sans les
+/// garder : combien il y en a, combien ont une forme incompatible, combien
+/// portent une preuve forte.
+#[derive(Default)]
+struct Verdict {
+    messages: usize,
+    incompatible: usize,
+    strong: usize,
+}
+
+impl<'a> MessageSink<'a> for Verdict {
+    fn message(&mut self, message: PostgreSqlMessage<'a>) {
+        self.messages += 1;
+        self.incompatible += usize::from(!message_has_detection_compatible_shape(&message));
+        self.strong += usize::from(message_has_strong_detection_evidence(&message));
+    }
+
+    fn restart(&mut self) {
+        *self = Self::default();
+    }
+}
+
+/// La sonde aveugle telle qu'elle etait ecrite avant #405, sur le paquet
+/// decode : la reference du test differentiel.
+#[cfg(test)]
+pub(crate) fn is_likely_postgresql_payload_by_decoding(payload: &[u8]) -> bool {
+    if !has_plausible_first_message_header(payload) {
+        return false;
+    }
     let Ok(packet) = PostgreSqlPacket::try_from(payload) else {
         return false;
     };
@@ -53,12 +89,9 @@ pub(crate) fn is_likely_postgresql_payload(payload: &[u8]) -> bool {
             .any(message_has_strong_detection_evidence)
 }
 
-/// Sur le port 5432 ou un port declare (#98) : un payload qui se decode et
-/// dont chaque message a une forme compatible suffit — un `Terminate`, un
-/// `ReadyForQuery` ou un mot de passe seuls dans leur segment, ou la reponse
-/// d'un octet a SSLRequest, que la sonde aveugle ne peut pas retenir. Mesure
-/// sur le corpus Zeek : aucun faux positif sur HTTP et MySQL rejoues sur 5432.
-pub(crate) fn is_plausible_postgresql_payload(payload: &[u8]) -> bool {
+/// La sonde de port telle qu'elle etait ecrite avant #405.
+#[cfg(test)]
+pub(crate) fn is_plausible_postgresql_payload_by_decoding(payload: &[u8]) -> bool {
     let Ok(packet) = PostgreSqlPacket::try_from(payload) else {
         return false;
     };
@@ -67,6 +100,16 @@ pub(crate) fn is_plausible_postgresql_payload(payload: &[u8]) -> bool {
             .messages
             .iter()
             .all(message_has_detection_compatible_shape)
+}
+
+/// Sur le port 5432 ou un port declare (#98) : un payload qui se decode et
+/// dont chaque message a une forme compatible suffit — un `Terminate`, un
+/// `ReadyForQuery` ou un mot de passe seuls dans leur segment, ou la reponse
+/// d'un octet a SSLRequest, que la sonde aveugle ne peut pas retenir. Mesure
+/// sur le corpus Zeek : aucun faux positif sur HTTP et MySQL rejoues sur 5432.
+pub(crate) fn is_plausible_postgresql_payload(payload: &[u8]) -> bool {
+    let mut verdict = Verdict::default();
+    walk_packet(payload, &mut verdict).is_ok() && verdict.messages > 0 && verdict.incompatible == 0
 }
 
 pub(super) fn message_has_strong_detection_evidence(message: &PostgreSqlMessage<'_>) -> bool {
