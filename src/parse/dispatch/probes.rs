@@ -318,7 +318,7 @@ pub(super) fn probe_body(probe: ProbeId, payload: &[u8]) -> bool {
         ProbeId::Llmnr => DnsPacket::is_llmnr_match(payload),
         // Tout le payload est valide en UTF-8.
         ProbeId::Ssdp => SsdpPacket::try_from(payload).is_ok(),
-        ProbeId::Nbns => NbnsPacket::try_from(payload).is_ok(),
+        ProbeId::Nbns => NbnsPacket::is_match(payload),
         // La longueur declaree doit tenir dans le segment.
         ProbeId::Nbss => NbssPacket::try_from(payload).is_ok(),
         ProbeId::OpenVpnUdp => OpenVpnPacket::try_from(payload).is_ok(),
@@ -448,7 +448,7 @@ pub(super) fn probe_body(probe: ProbeId, payload: &[u8]) -> bool {
         ProbeId::Iec104 => Iec104Packet::try_from(payload).is_ok(),
         // La longueur de l'en-tete IKE couvre tout le message. Nu (UDP 500) ou
         // derriere le marqueur non-ESP (UDP 4500).
-        ProbeId::Ike => IkePacket::from_udp(payload).is_ok(),
+        ProbeId::Ike => IkePacket::is_udp_match(payload),
         ProbeId::EspNatT => matches!(
             UdpEncapsulation::classify(payload),
             Ok(UdpEncapsulation::Esp(esp)) if EspPacket::try_from(esp).is_ok()

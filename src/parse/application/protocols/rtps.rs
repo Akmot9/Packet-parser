@@ -373,7 +373,20 @@ impl<'a> RtpsPacket<'a> {
 
     /// Sonde : des messages bien formes qui pavent le datagramme.
     pub(crate) fn is_datagram_match(payload: &'a [u8]) -> bool {
-        !payload.is_empty() && Self::messages(payload).all(|message| message.is_ok())
+        if payload.is_empty() {
+            return false;
+        }
+        // Le parcours de [`RtpsPacket::messages`], sans garder les
+        // sous-messages : apres un ping, rien ne suit.
+        let mut rest = payload;
+        while !rest.is_empty() {
+            rest = match walk_message(rest, |_| {}) {
+                Ok(Walked::Message { end, .. }) => &rest[end..],
+                Ok(Walked::Ping(_)) => &[],
+                Err(_) => return false,
+            };
+        }
+        true
     }
 }
 
@@ -405,62 +418,92 @@ impl<'a> TryFrom<&'a [u8]> for RtpsPacket<'a> {
     type Error = RtpsParseError;
 
     fn try_from(payload: &'a [u8]) -> Result<Self, Self::Error> {
-        if payload.len() == RTPS_PING_LENGTH && payload[8..] == RTPS_PING_TEXT {
-            let magic = extract_magic(payload)?;
-            let (version_major, version_minor) = extract_version(payload[4], payload[5])?;
-            return Ok(RtpsPacket::Ping(RtpsPing {
-                magic,
-                version_major,
-                version_minor,
-                vendor_id: u16::from_be_bytes([payload[6], payload[7]]),
-                text: RTPS_PING_TEXT,
-            }));
-        }
-        ensure_len(payload, RTPS_HEADER_LENGTH)?;
+        let mut submessages = Vec::new();
+        let walked = walk_message(payload, |submessage| {
+            // Reserve au premier sous-message : un datagramme refuse avant
+            // lui n'alloue rien.
+            if submessages.is_empty() {
+                submessages.reserve_exact(bounded_capacity(
+                    payload.len() / RTPS_SUBMESSAGE_HEADER_LENGTH,
+                    payload.len() - RTPS_HEADER_LENGTH,
+                    RTPS_SUBMESSAGE_HEADER_LENGTH,
+                ));
+            }
+            submessages.push(submessage);
+        })?;
+        Ok(match walked {
+            Walked::Ping(ping) => RtpsPacket::Ping(ping),
+            Walked::Message { header, end } => RtpsPacket::Message(RtpsMessage {
+                header,
+                submessages,
+                rest: &payload[end..],
+            }),
+        })
+    }
+}
+
+/// Ce que rend [`walk_message`] : un ping, ou l'en-tete d'un message et
+/// l'offset ou il finit.
+enum Walked {
+    Ping(RtpsPing),
+    Message { header: RtpsHeader, end: usize },
+}
+
+/// Le parcours d'un message RTPS, commun au decodeur et a la sonde : memes
+/// controles, dans le meme ordre. Chaque sous-message passe a `sink` : le
+/// decodeur les garde, la sonde les jette et n'alloue rien.
+fn walk_message<'a>(
+    payload: &'a [u8],
+    mut sink: impl FnMut(RtpsSubmessage<'a>),
+) -> Result<Walked, RtpsParseError> {
+    if payload.len() == RTPS_PING_LENGTH && payload[8..] == RTPS_PING_TEXT {
         let magic = extract_magic(payload)?;
         let (version_major, version_minor) = extract_version(payload[4], payload[5])?;
-        let header = RtpsHeader {
+        return Ok(Walked::Ping(RtpsPing {
             magic,
             version_major,
             version_minor,
             vendor_id: u16::from_be_bytes([payload[6], payload[7]]),
-            guid_prefix: payload[8..20].try_into().unwrap_or([0; 12]),
-        };
-
-        let mut submessages = Vec::with_capacity(bounded_capacity(
-            payload.len() / RTPS_SUBMESSAGE_HEADER_LENGTH,
-            payload.len() - RTPS_HEADER_LENGTH,
-            RTPS_SUBMESSAGE_HEADER_LENGTH,
-        ));
-        // La fin du message : celle du datagramme, tant qu'un
-        // HEADER_EXTENSION n'en annonce pas une autre.
-        let mut end = payload.len();
-        let mut offset = RTPS_HEADER_LENGTH;
-        while offset < end {
-            let (submessage, consumed) = parse_submessage(&payload[..end], offset)?;
-            // Le HEADER_EXTENSION suit immediatement l'en-tete (§8.3.3.2).
-            // Son messageLength, s'il est la, finit le message : a la fin du
-            // datagramme, ou devant le message suivant (#383).
-            if let SubmessageDetails::HeaderExtension(extension) = submessage.details {
-                if offset != RTPS_HEADER_LENGTH {
-                    return Err(RtpsParseError::MisplacedHeaderExtension { offset });
-                }
-                if let Some(declared) = extension.message_length {
-                    end = extract_message_end(declared, offset + consumed, payload)?;
-                }
-            }
-            submessages.push(submessage);
-            offset += consumed;
-        }
-        if submessages.is_empty() {
-            return Err(RtpsParseError::NoSubmessage);
-        }
-        Ok(RtpsPacket::Message(RtpsMessage {
-            header,
-            submessages,
-            rest: &payload[end..],
-        }))
+            text: RTPS_PING_TEXT,
+        }));
     }
+    ensure_len(payload, RTPS_HEADER_LENGTH)?;
+    let magic = extract_magic(payload)?;
+    let (version_major, version_minor) = extract_version(payload[4], payload[5])?;
+    let header = RtpsHeader {
+        magic,
+        version_major,
+        version_minor,
+        vendor_id: u16::from_be_bytes([payload[6], payload[7]]),
+        guid_prefix: payload[8..20].try_into().unwrap_or([0; 12]),
+    };
+
+    let mut has_submessage = false;
+    // La fin du message : celle du datagramme, tant qu'un
+    // HEADER_EXTENSION n'en annonce pas une autre.
+    let mut end = payload.len();
+    let mut offset = RTPS_HEADER_LENGTH;
+    while offset < end {
+        let (submessage, consumed) = parse_submessage(&payload[..end], offset)?;
+        // Le HEADER_EXTENSION suit immediatement l'en-tete (§8.3.3.2).
+        // Son messageLength, s'il est la, finit le message : a la fin du
+        // datagramme, ou devant le message suivant (#383).
+        if let SubmessageDetails::HeaderExtension(extension) = submessage.details {
+            if offset != RTPS_HEADER_LENGTH {
+                return Err(RtpsParseError::MisplacedHeaderExtension { offset });
+            }
+            if let Some(declared) = extension.message_length {
+                end = extract_message_end(declared, offset + consumed, payload)?;
+            }
+        }
+        sink(submessage);
+        has_submessage = true;
+        offset += consumed;
+    }
+    if !has_submessage {
+        return Err(RtpsParseError::NoSubmessage);
+    }
+    Ok(Walked::Message { header, end })
 }
 
 /// Decoupe le sous-message qui commence a `offset` ; rend le sous-message

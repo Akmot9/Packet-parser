@@ -3543,3 +3543,99 @@ fn dns_probes_agree_with_their_decoders() {
         assert!(refused > 500_000, "{name} : {refused} payloads refuses");
     }
 }
+
+/// #405, suite : les sondes IKE, NBNS et RTPS ne construisent plus le
+/// paquet. Chacune partage son parcours avec le decodeur public et doit en
+/// rendre la decision pour tout payload : ceux du corpus, nus et derriere
+/// le marqueur non-ESP d'UDP 4500, leurs troncatures, leurs alterations
+/// d'un octet et leurs repetitions.
+#[test]
+fn ike_nbns_rtps_probes_agree_with_their_decoders() {
+    use crate::parse::application::protocols::ike::IkePacket;
+    use crate::parse::application::protocols::netbios::NbnsPacket;
+    use crate::parse::application::protocols::rtps::RtpsPacket;
+
+    type Decision = fn(&[u8]) -> bool;
+    let pairs: [(&str, Decision, Decision); 3] = [
+        (
+            "IKE",
+            |payload| IkePacket::is_udp_match(payload),
+            |payload| IkePacket::from_udp(payload).is_ok(),
+        ),
+        ("NBNS", NbnsPacket::is_match, |payload| {
+            NbnsPacket::try_from(payload).is_ok()
+        }),
+        (
+            "RTPS",
+            |payload| RtpsPacket::is_datagram_match(payload),
+            |payload| {
+                !payload.is_empty() && RtpsPacket::messages(payload).all(|message| message.is_ok())
+            },
+        ),
+    ];
+    // Par sonde : payloads acceptes et refuses.
+    let mut seen = [(0_usize, 0_usize); 3];
+    let mut check = |payload: &[u8]| -> bool {
+        let mut any = false;
+        for (index, (name, probe, decoder)) in pairs.iter().enumerate() {
+            let decoded = decoder(payload);
+            assert_eq!(probe(payload), decoded, "{name} : {payload:02x?}");
+            if decoded {
+                seen[index].0 += 1;
+                any = true;
+            } else {
+                seen[index].1 += 1;
+            }
+        }
+        any
+    };
+
+    check(&[]);
+    check(&[0; 4]);
+    let corpus = corpus_payloads(96);
+    for (index, payload) in corpus.iter().enumerate() {
+        // Les variantes de tout payload qu'une des sondes accepte, et d'un
+        // autre sur vingt-neuf.
+        if !check(payload) && index % 29 != 0 {
+            continue;
+        }
+        // Derriere le marqueur non-ESP (RFC 3948 §2.2), que seul IKE lit.
+        let mut marked = vec![0_u8; 4];
+        marked.extend_from_slice(payload);
+        check(&marked);
+        check(&marked[..marked.len() - 1]);
+
+        let step = payload.len().div_ceil(48).max(1);
+        let mut mutated = payload.clone();
+        for position in (0..payload.len()).step_by(step) {
+            check(&payload[..position]);
+            let original = payload[position];
+            for value in [
+                original ^ 0x01,
+                original ^ 0x80,
+                0x00,
+                0xff,
+                original.wrapping_add(1),
+            ] {
+                mutated[position] = value;
+                check(&mutated);
+            }
+            mutated[position] = original;
+        }
+        // Un octet de plus, puis le payload deux fois de suite.
+        mutated.push(0);
+        check(&mutated);
+        mutated.pop();
+        mutated.extend_from_slice(payload);
+        check(&mutated);
+    }
+    if corpus.is_empty() {
+        return;
+    }
+    // Le corpus est bien celui du depot, et chaque sonde a rendu ses deux
+    // decisions (la moins exercee, NBNS, accepte 4 772 payloads).
+    for ((name, ..), (accepted, refused)) in pairs.iter().zip(seen) {
+        assert!(accepted > 4_000, "{name} : {accepted} payloads acceptes");
+        assert!(refused > 100_000, "{name} : {refused} payloads refuses");
+    }
+}

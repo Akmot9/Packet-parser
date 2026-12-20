@@ -371,86 +371,101 @@ impl<'a> TryFrom<&'a [u8]> for IkePacket<'a> {
     /// Un message IKE nu, tel qu'il circule sur UDP 500. Sur UDP 4500,
     /// retirer d'abord le marqueur non-ESP : [`IkePacket::from_udp`].
     fn try_from(payload: &'a [u8]) -> Result<Self, Self::Error> {
-        ensure_len(payload, IKE_HEADER_LENGTH)?;
-        let major = extract_major_version(payload[17])?;
-        let header = IkeHeader {
-            initiator_spi: u64_at(payload, 0),
-            responder_spi: u64_at(payload, 8),
-            next_payload: payload[16],
-            version: payload[17],
-            exchange_type: payload[18],
-            flags: payload[19],
-            message_id: u32_at(payload, 20),
-            length: u32_at(payload, 24),
-        };
-        validate_initiator_spi(major, header.initiator_spi)?;
-        validate_length(header.length, payload.len())?;
-
-        if header.encryption_flag() {
-            return Ok(IkePacket {
-                header,
-                payloads: Vec::new(),
-                encrypted_body: Some(&payload[IKE_HEADER_LENGTH..]),
-            });
-        }
-
-        let mut payloads = Vec::with_capacity(bounded_capacity(
-            16,
-            payload.len() - IKE_HEADER_LENGTH,
-            IKE_PAYLOAD_HEADER_LENGTH,
-        ));
-        let mut encrypted_body = None;
-        let mut next = header.next_payload;
-        let mut offset = IKE_HEADER_LENGTH;
-        // Comme tshark, la chaine s'arrete a la fin du message, meme si le
-        // dernier payload en annonce un autre (trame 192 du corpus nDPI : un
-        // payload de type 127, non assigne, de 784 octets qui annonce 35).
-        while next != 0 && offset < payload.len() {
-            let payload_type = next;
-            let available = payload.len() - offset;
-            if available < IKE_PAYLOAD_HEADER_LENGTH {
-                return Err(IkeParseError::PayloadOverflow {
-                    payload_type,
-                    needed: IKE_PAYLOAD_HEADER_LENGTH,
-                    available,
-                });
+        let mut payloads = Vec::new();
+        let (header, encrypted_body) = walk_message(payload, |item| {
+            // Reserve au premier payload : un message refuse avant lui
+            // n'alloue rien.
+            if payloads.is_empty() {
+                payloads.reserve_exact(bounded_capacity(
+                    16,
+                    payload.len() - IKE_HEADER_LENGTH,
+                    IKE_PAYLOAD_HEADER_LENGTH,
+                ));
             }
-            let next_payload = payload[offset];
-            let critical =
-                major == IKE_MAJOR_V2 && payload[offset + 1] & IKE_PAYLOAD_FLAG_CRITICAL != 0;
-            let declared = u16::from_be_bytes([payload[offset + 2], payload[offset + 3]]);
-            let length = validate_payload_length(payload_type, declared, available)?;
-            let body = &payload[offset + IKE_PAYLOAD_HEADER_LENGTH..offset + length];
-            payloads.push(IkePayload {
-                payload_type,
-                kind: PayloadType::from_code(major, payload_type),
-                next_payload,
-                critical,
-                length: declared,
-                body,
-            });
-            offset += length;
-            // Le payload chiffre d'IKEv2 est le dernier (RFC 7296 §3.14) ;
-            // son champ « next payload » nomme le premier payload sous le
-            // chiffre, pas un payload de premier niveau.
-            if major == IKE_MAJOR_V2
-                && matches!(
-                    payload_type,
-                    IKEV2_PAYLOAD_ENCRYPTED | IKEV2_PAYLOAD_ENCRYPTED_FRAGMENT
-                )
-            {
-                encrypted_body = Some(body);
-                break;
-            }
-            next = next_payload;
-        }
-        validate_no_trailing(payload.len() - offset)?;
+            payloads.push(item);
+        })?;
         Ok(IkePacket {
             header,
             payloads,
             encrypted_body,
         })
     }
+}
+
+/// Le parcours d'un message IKE, commun au decodeur et a la sonde : memes
+/// controles, dans le meme ordre. Chaque payload de premier niveau passe a
+/// `sink` : le decodeur les garde, la sonde les jette et n'alloue rien.
+/// Rend l'en-tete et le corps chiffre, s'il y en a un.
+fn walk_message<'a>(
+    payload: &'a [u8],
+    mut sink: impl FnMut(IkePayload<'a>),
+) -> Result<(IkeHeader, Option<&'a [u8]>), IkeParseError> {
+    ensure_len(payload, IKE_HEADER_LENGTH)?;
+    let major = extract_major_version(payload[17])?;
+    let header = IkeHeader {
+        initiator_spi: u64_at(payload, 0),
+        responder_spi: u64_at(payload, 8),
+        next_payload: payload[16],
+        version: payload[17],
+        exchange_type: payload[18],
+        flags: payload[19],
+        message_id: u32_at(payload, 20),
+        length: u32_at(payload, 24),
+    };
+    validate_initiator_spi(major, header.initiator_spi)?;
+    validate_length(header.length, payload.len())?;
+
+    if header.encryption_flag() {
+        return Ok((header, Some(&payload[IKE_HEADER_LENGTH..])));
+    }
+
+    let mut encrypted_body = None;
+    let mut next = header.next_payload;
+    let mut offset = IKE_HEADER_LENGTH;
+    // Comme tshark, la chaine s'arrete a la fin du message, meme si le
+    // dernier payload en annonce un autre (trame 192 du corpus nDPI : un
+    // payload de type 127, non assigne, de 784 octets qui annonce 35).
+    while next != 0 && offset < payload.len() {
+        let payload_type = next;
+        let available = payload.len() - offset;
+        if available < IKE_PAYLOAD_HEADER_LENGTH {
+            return Err(IkeParseError::PayloadOverflow {
+                payload_type,
+                needed: IKE_PAYLOAD_HEADER_LENGTH,
+                available,
+            });
+        }
+        let next_payload = payload[offset];
+        let critical =
+            major == IKE_MAJOR_V2 && payload[offset + 1] & IKE_PAYLOAD_FLAG_CRITICAL != 0;
+        let declared = u16::from_be_bytes([payload[offset + 2], payload[offset + 3]]);
+        let length = validate_payload_length(payload_type, declared, available)?;
+        let body = &payload[offset + IKE_PAYLOAD_HEADER_LENGTH..offset + length];
+        sink(IkePayload {
+            payload_type,
+            kind: PayloadType::from_code(major, payload_type),
+            next_payload,
+            critical,
+            length: declared,
+            body,
+        });
+        offset += length;
+        // Le payload chiffre d'IKEv2 est le dernier (RFC 7296 §3.14) ;
+        // son champ « next payload » nomme le premier payload sous le
+        // chiffre, pas un payload de premier niveau.
+        if major == IKE_MAJOR_V2
+            && matches!(
+                payload_type,
+                IKEV2_PAYLOAD_ENCRYPTED | IKEV2_PAYLOAD_ENCRYPTED_FRAGMENT
+            )
+        {
+            encrypted_body = Some(body);
+            break;
+        }
+        next = next_payload;
+    }
+    validate_no_trailing(payload.len() - offset)?;
+    Ok((header, encrypted_body))
 }
 
 impl<'a> IkePacket<'a> {
@@ -466,6 +481,16 @@ impl<'a> IkePacket<'a> {
                 _ => Err(error),
             },
         }
+    }
+
+    /// Sonde : la decision de [`IkePacket::from_udp`], sans construire le
+    /// paquet.
+    pub(crate) fn is_udp_match(payload: &'a [u8]) -> bool {
+        let is_message = |message: &'a [u8]| walk_message(message, |_| {}).is_ok();
+        is_message(payload)
+            || payload
+                .strip_prefix(&NON_ESP_MARKER)
+                .is_some_and(|rest| !rest.is_empty() && is_message(rest))
     }
 
     /// Les codes des payloads de premier niveau, dans l'ordre.

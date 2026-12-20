@@ -54,6 +54,16 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
 
 ### Change
 
+- **Les sondes IKE, NBNS et RTPS ne construisent plus le paquet** (#405,
+  suite). Chacune partage son parcours avec son decodeur (`walk_message`
+  pour IKE et pour RTPS, `walk_nbns`) : memes controles, dans le meme ordre,
+  et les elements que le decodeur garde, la sonde les jette. Sur
+  `pcaps_exemple/` : IKE 0,96 allocation par trame, NBNS 1,09 et RTPS 0,97
+  avant, 0 apres ; avec S7Comm (#404) et DNS (#403), le corpus entier passe
+  de 140 219 allocations a 3 818 pour 399 095 trames. Les decodeurs publics
+  rendent les memes valeurs et les memes erreurs ; ils ne reservent plus
+  leur liste qu'au premier element, donc un message refuse avant lui
+  n'alloue rien.
 - **La sonde S7Comm ne construit plus le paquet** (#404). `parse` ne garde
   d'une trame S7Comm que son etiquette ; la sonde decodait pourtant TPKT,
   COTP, l'en-tete S7 et les items de parametre dans un `S7CommPacket`, puis
