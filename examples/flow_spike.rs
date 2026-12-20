@@ -276,6 +276,7 @@ struct Stats {
     var_sticky: [[u64; NS.len()]; VARIANTS.len()],
     unk_flow: HashMap<(String, Key), (u64, u64)>, // (unknown tcp, recovered)
     labeled_flow: std::collections::HashSet<(String, Key)>,
+    read_issues: Vec<String>,
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -287,7 +288,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (mut t_parse, mut t_track) = (0f64, 0f64);
     for f in &files {
         let mut pk: Vec<(LinkType, Vec<u8>)> = Vec::new();
-        let _ = for_each_packet(f, &mut |lt, b| pk.push((lt, b.to_vec())));
+        // Une lecture incomplete doit se voir dans le rapport : sinon les
+        // totaux decrivent un corpus ampute sans le dire.
+        match for_each_packet(f, &mut |lt, b| pk.push((lt, b.to_vec()))) {
+            Ok(outcome) => {
+                if let Some(why) = outcome.truncated_by {
+                    st.read_issues.push(format!("{} : {why}", f.display()));
+                }
+                if outcome.unknown_interface > 0 {
+                    st.read_issues.push(format!(
+                        "{} : {} paquets d'interface inconnue",
+                        f.display(),
+                        outcome.unknown_interface
+                    ));
+                }
+            }
+            Err(e) => st
+                .read_issues
+                .push(format!("{} : illisible ({e})", f.display())),
+        }
         let t0 = Instant::now();
         for (lt, b) in &pk {
             std::hint::black_box(parse(*lt, b).ok());
@@ -301,151 +320,157 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut seen: std::collections::HashSet<Key> = Default::default();
         for (lt, b) in &pk {
             st.frames += 1;
-            let Ok(flow) = parse(*lt, b) else { continue };
-            let Some(t) = flow.transport.as_ref() else {
-                continue;
-            };
-            let payload_len = t.payload.map_or(0, |p| p.len());
-            let Some((key, _dir)) = key_of(&flow) else {
-                continue;
-            };
-            seen.insert(key);
-            peak_noevict = peak_noevict.max(seen.len());
-            let label = flow.application.as_ref().map(|a| a.protocol);
-            let unknown = matches!(label, None | Some(ApplicationProtocol::Unknown));
-            let (mut syn_only, mut fin, mut rst) = (false, false, false);
-            if let Some(TransportDetails::Tcp(tcp)) = &t.details {
-                syn_only = tcp.header.syn && !tcp.header.ack;
-                fin = tcp.header.fin;
-                rst = tcp.header.rst;
-            }
-            let entry = table.entry(key).or_default();
-            if syn_only {
-                // Nouvelle connexion : on oublie l'epinglage (reutilisation de port).
-                entry.label = None;
-                entry.fins = 0;
-            }
-            if payload_len > 0 {
-                st.l4_payload += 1;
-                if unknown {
-                    st.unknown += 1;
-                    if key.tcp {
-                        st.unknown_tcp += 1;
-                        let uf = st.unk_flow.entry((fname.clone(), key)).or_default();
-                        uf.0 += 1;
-                        if let Some(l) = entry.label {
-                            uf.1 += 1;
-                            *st.recovered.entry(l.label().to_string()).or_default() += 1;
-                        }
-                    } else {
-                        st.unknown_udp += 1;
-                        // RTP : confirmation par flux.
-                        let p = t.payload.unwrap();
-                        if p.len() >= 12 && p[0] >> 6 == 2 {
-                            st.rtp_candidates += 1;
-                            let seq = u16::from_be_bytes([p[2], p[3]]);
-                            let ssrc = u32::from_be_bytes([p[8], p[9], p[10], p[11]]);
-                            let r = st
-                                .rtp_streams
-                                .entry((fname.clone(), key, ssrc))
-                                .or_default();
-                            if r.total > 0 && seq == r.last_seq.wrapping_add(1) {
-                                r.run += 1;
-                            } else {
-                                r.run = 1;
+            let Ok(root) = parse(*lt, b) else { continue };
+            // Chaque niveau d'un tunnel est une conversation a part.
+            for flow in root.flatten() {
+                let Some(t) = flow.transport.as_ref() else {
+                    continue;
+                };
+                let payload_len = t.payload.map_or(0, |p| p.len());
+                let Some((key, dir)) = key_of(flow) else {
+                    continue;
+                };
+                seen.insert(key);
+                peak_noevict = peak_noevict.max(seen.len());
+                let label = flow.application.as_ref().map(|a| a.protocol);
+                let unknown = matches!(label, None | Some(ApplicationProtocol::Unknown));
+                let (mut syn_only, mut fin, mut rst) = (false, false, false);
+                if let Some(TransportDetails::Tcp(tcp)) = &t.details {
+                    syn_only = tcp.header.syn && !tcp.header.ack;
+                    fin = tcp.header.fin;
+                    rst = tcp.header.rst;
+                }
+                let entry = table.entry(key).or_default();
+                if syn_only {
+                    // Nouvelle connexion : on oublie l'epinglage (reutilisation de port).
+                    entry.label = None;
+                    entry.fins = 0;
+                }
+                if payload_len > 0 {
+                    st.l4_payload += 1;
+                    if unknown {
+                        st.unknown += 1;
+                        if key.tcp {
+                            st.unknown_tcp += 1;
+                            let uf = st.unk_flow.entry((fname.clone(), key)).or_default();
+                            uf.0 += 1;
+                            if let Some(l) = entry.label {
+                                uf.1 += 1;
+                                *st.recovered.entry(l.label().to_string()).or_default() += 1;
                             }
-                            r.max_run = r.max_run.max(r.run);
-                            if r.first.is_empty() {
-                                r.first = p[..p.len().min(16)].to_vec();
-                            }
-                            r.last_seq = seq;
-                            r.total += 1;
-                            // Variantes de contraintes.
-                            let ts = u32::from_be_bytes([p[4], p[5], p[6], p[7]]);
-                            let pt = p[1] & 0x7f;
-                            let v = st
-                                .var_streams
-                                .entry((fname.clone(), key, ssrc))
-                                .or_default();
-                            v.ports = (key.a.1, key.b.1);
-                            let seq_ok = v.total > 0 && seq == v.last_seq.wrapping_add(1);
-                            let pt_ok = pt == v.last_pt;
-                            let ts_ok = (ts.wrapping_sub(v.last_ts) as i32) >= 0;
-                            let excluded = EXCLUDED_PORTS.contains(&key.a.1)
-                                || EXCLUDED_PORTS.contains(&key.b.1);
-                            let suspect = SUSPECT_PORTS.contains(&key.a.1)
-                                || SUSPECT_PORTS.contains(&key.b.1);
-                            for (vi, (_, use_pt, use_ts, use_excl)) in VARIANTS.iter().enumerate() {
-                                let cont = seq_ok && (!use_pt || pt_ok) && (!use_ts || ts_ok);
-                                v.run[vi] = if *use_excl && excluded {
-                                    0
-                                } else if cont {
-                                    v.run[vi] + 1
+                        } else {
+                            st.unknown_udp += 1;
+                            // RTP : confirmation par flux.
+                            let p = t.payload.unwrap();
+                            if p.len() >= 12 && p[0] >> 6 == 2 {
+                                st.rtp_candidates += 1;
+                                let seq = u16::from_be_bytes([p[2], p[3]]);
+                                let ssrc = u32::from_be_bytes([p[8], p[9], p[10], p[11]]);
+                                let r = st
+                                    .rtp_streams
+                                    .entry((fname.clone(), key, ssrc))
+                                    .or_default();
+                                if r.total > 0 && seq == r.last_seq.wrapping_add(1) {
+                                    r.run += 1;
                                 } else {
-                                    1
-                                };
-                                v.max_run[vi] = v.max_run[vi].max(v.run[vi]);
-                                if v.run[vi] >= 5 {
-                                    v.named5[vi] += 1;
+                                    r.run = 1;
                                 }
-                                for (ni, n) in NS.iter().enumerate() {
-                                    if v.max_run[vi] >= *n && !(*use_excl && excluded) {
-                                        st.var_sticky[vi][ni] += 1;
+                                r.max_run = r.max_run.max(r.run);
+                                if r.first.is_empty() {
+                                    r.first = p[..p.len().min(16)].to_vec();
+                                }
+                                r.last_seq = seq;
+                                r.total += 1;
+                                // Variantes de contraintes.
+                                let ts = u32::from_be_bytes([p[4], p[5], p[6], p[7]]);
+                                let pt = p[1] & 0x7f;
+                                let v = st
+                                    .var_streams
+                                    .entry((fname.clone(), key, ssrc))
+                                    .or_default();
+                                v.ports = (key.a.1, key.b.1);
+                                let seq_ok = v.total > 0 && seq == v.last_seq.wrapping_add(1);
+                                let pt_ok = pt == v.last_pt;
+                                let ts_ok = (ts.wrapping_sub(v.last_ts) as i32) >= 0;
+                                let excluded = EXCLUDED_PORTS.contains(&key.a.1)
+                                    || EXCLUDED_PORTS.contains(&key.b.1);
+                                let suspect = SUSPECT_PORTS.contains(&key.a.1)
+                                    || SUSPECT_PORTS.contains(&key.b.1);
+                                for (vi, (_, use_pt, use_ts, use_excl)) in
+                                    VARIANTS.iter().enumerate()
+                                {
+                                    let cont = seq_ok && (!use_pt || pt_ok) && (!use_ts || ts_ok);
+                                    v.run[vi] = if *use_excl && excluded {
+                                        0
+                                    } else if cont {
+                                        v.run[vi] + 1
+                                    } else {
+                                        1
+                                    };
+                                    v.max_run[vi] = v.max_run[vi].max(v.run[vi]);
+                                    if v.run[vi] >= 5 {
+                                        v.named5[vi] += 1;
                                     }
-                                    if v.run[vi] >= *n {
-                                        st.var_named[vi][ni] += 1;
-                                        if suspect {
-                                            st.var_susp[vi][ni] += 1;
+                                    for (ni, n) in NS.iter().enumerate() {
+                                        if v.max_run[vi] >= *n && !(*use_excl && excluded) {
+                                            st.var_sticky[vi][ni] += 1;
+                                        }
+                                        if v.run[vi] >= *n {
+                                            st.var_named[vi][ni] += 1;
+                                            if suspect {
+                                                st.var_susp[vi][ni] += 1;
+                                            }
                                         }
                                     }
                                 }
-                            }
-                            if seq_ok && !ts_ok {
-                                v.ts_back += 1;
-                            }
-                            if v.first.is_empty() {
-                                v.first = p[..p.len().min(14)].to_vec();
-                            }
-                            v.last_seq = seq;
-                            v.last_ts = ts;
-                            v.last_pt = pt;
-                            v.total += 1;
-                            for (i, n) in NS.iter().enumerate() {
-                                if r.run >= *n {
-                                    st.rtp_named[i] += 1;
-                                } else {
-                                    st.rtp_lost_before[i] += 1;
+                                if seq_ok && !ts_ok {
+                                    v.ts_back += 1;
+                                }
+                                if v.first.is_empty() {
+                                    v.first = p[..p.len().min(14)].to_vec();
+                                }
+                                v.last_seq = seq;
+                                v.last_ts = ts;
+                                v.last_pt = pt;
+                                v.total += 1;
+                                for (i, n) in NS.iter().enumerate() {
+                                    if r.run >= *n {
+                                        st.rtp_named[i] += 1;
+                                    } else {
+                                        st.rtp_lost_before[i] += 1;
+                                    }
                                 }
                             }
                         }
-                    }
-                } else if key.tcp {
-                    let l = label.unwrap();
-                    st.labeled_flow.insert((fname.clone(), key));
-                    match entry.label {
-                        None => {
-                            entry.label = Some(l);
-                            st.pinned_flows += 1;
+                    } else if key.tcp {
+                        let l = label.unwrap();
+                        st.labeled_flow.insert((fname.clone(), key));
+                        match entry.label {
+                            None => {
+                                entry.label = Some(l);
+                                st.pinned_flows += 1;
+                            }
+                            Some(prev) if prev != l => {
+                                *st.conflicts
+                                    .entry(format!("{} -> {}", prev.label(), l.label()))
+                                    .or_default() += 1;
+                                entry.label = Some(l); // l'etiquette la plus recente gagne
+                            }
+                            _ => {}
                         }
-                        Some(prev) if prev != l => {
-                            *st.conflicts
-                                .entry(format!("{} -> {}", prev.label(), l.label()))
-                                .or_default() += 1;
-                            entry.label = Some(l); // l'etiquette la plus recente gagne
-                        }
-                        _ => {}
                     }
                 }
+                if rst
+                    || (fin && {
+                        // Un FIN par sens : un FIN retransmis ne ferme rien.
+                        entry.fins |= 1 << dir;
+                        entry.fins == 0b11
+                    })
+                {
+                    table.remove(&key);
+                }
+                st.peak_live_evict = st.peak_live_evict.max(table.len());
             }
-            if rst
-                || (fin && {
-                    entry.fins += 1;
-                    entry.fins >= 2
-                })
-            {
-                table.remove(&key);
-            }
-            st.peak_live_evict = st.peak_live_evict.max(table.len());
         }
         st.peak_live_noevict = st.peak_live_noevict.max(peak_noevict);
         t_track += t1.elapsed().as_secs_f64();
@@ -453,6 +478,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     println!("fichiers : {}", files.len());
+    if st.read_issues.is_empty() {
+        println!("lectures : toutes completes");
+    } else {
+        println!(
+            "LECTURES INCOMPLETES ({}) : les totaux sont partiels",
+            st.read_issues.len()
+        );
+        for issue in &st.read_issues {
+            println!("   {issue}");
+        }
+    }
     println!("trames : {}  avec charge L4 : {}", st.frames, st.l4_payload);
     println!(
         "Unknown (charge non vide) : {}  dont TCP {} / UDP {}",

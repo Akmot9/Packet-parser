@@ -37,11 +37,15 @@ Critères de succès :
 - `RtpPacket::try_from` valide la version, le type de charge, la liste CSRC,
   l'extension et le padding.
 - Une version ne sort que pour une correction de bug ou un ajout de
-  protocole (ROADMAP §1). Cet ajout est mineur et sans rupture : 13.5.0.
+  protocole (ROADMAP §1). Cet ajout est mineur et sans rupture : 13.6.0
+  (la 13.5.0 est publiée depuis).
 
 ## 3. Mesures (spike `examples/flow_spike.rs`, PR #408)
 
 Corpus du dépôt : 254 fichiers, 399 095 trames, 15 011 trames RTP selon tshark.
+Chaque niveau d'un tunnel compte comme une conversation à part. Trois
+fichiers ne sont lus qu'en partie par `pcap-file` (deux captures MQTT et
+`wireshark_8805_packets.cap`) : le spike les signale, les totaux les excluent.
 
 | Règle RTP à N = 5 | Trames nommées | Flux réels perdus |
 |---|---|---|
@@ -53,13 +57,13 @@ Corpus du dépôt : 254 fichiers, 399 095 trames, 15 011 trames RTP selon tshark
 - À N = 2, 3 et 4, un flux RDP-UDP (port 3389, série maximale de 4) est
   confirmé à tort. À N = 5, aucune trame n'est nommée sur les ports suspects
   (3389, 7001, 443). Ce n'est pas un oracle.
-- Segments TCP : sur ce corpus, l'épinglage récupère 3 791 des 28 837
-  `Unknown` TCP (13 %). 22 897 des restants viennent de conversations du port
+- Segments TCP : sur ce corpus, l'épinglage récupère 3 920 des 29 094
+  `Unknown` TCP (13,5 %). 22 897 des restants viennent de conversations du port
   102 qui n'ont jamais d'étiquette : un manque de couverture, pas d'état.
 - Conflits d'étiquette dans une même conversation TCP : 11 500, tous des
   raffinements (COTP→S7Comm 10 310, RDP→TLS 1 155, STARTTLS 180).
-- Au plus 9 817 conversations simultanées par fichier sans éviction, 2 634
-  avec éviction sur FIN/RST. Le suivi coûte environ 0,1 µs par trame.
+- Au plus 9 817 conversations simultanées par fichier sans éviction, 2 655
+  avec éviction quand chaque sens a envoyé son FIN, ou sur RST. Le suivi coûte environ 0,1 µs par trame.
 
 ## 4. Approches
 
@@ -161,7 +165,8 @@ re-mesurer, et le zéro faux positif ne peut que s'améliorer.
 - Une trame TCP à charge non vide laissée `Unknown` prend l'étiquette
   épinglée. Le payload n'est pas décodé, seule l'étiquette change.
 - Un SYN sans ACK efface l'épinglage (réutilisation de port).
-- La conversation est retirée sur RST, ou au second FIN.
+- La conversation est retirée sur RST, ou quand chaque sens a envoyé son
+  FIN (un FIN retransmis ne compte pas deux fois).
 
 ## 9. Éviction (choisie par le mainteneur)
 
@@ -174,7 +179,7 @@ re-mesurer, et le zéro faux positif ne peut que s'améliorer.
   `idle_timeout` (**mon choix** : RFC 3550 n'en fixe pas, et une valeur
   silencieuse surprendrait). Une entrée dont la dernière trame est plus
   vieille que le délai est oubliée à sa prochaine consultation.
-- TCP : RST et second FIN, voir §8.
+- TCP : RST, ou un FIN de chaque sens, voir §8.
 
 ## 10. Tests et mesures
 
