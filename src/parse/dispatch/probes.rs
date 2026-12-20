@@ -314,8 +314,8 @@ pub(super) fn probe_body(probe: ProbeId, payload: &[u8]) -> bool {
         ProbeId::Smtp => SmtpMessage::try_from(text).is_ok(),
         ProbeId::Nntp => NntpMessage::try_from(text).is_ok(),
         // Les sections doivent consommer exactement le datagramme.
-        ProbeId::Mdns => DnsPacket::try_from_mdns(payload).is_ok(),
-        ProbeId::Llmnr => DnsPacket::try_from_llmnr(payload).is_ok(),
+        ProbeId::Mdns => DnsPacket::is_mdns_match(payload),
+        ProbeId::Llmnr => DnsPacket::is_llmnr_match(payload),
         // Tout le payload est valide en UTF-8.
         ProbeId::Ssdp => SsdpPacket::try_from(payload).is_ok(),
         ProbeId::Nbns => NbnsPacket::try_from(payload).is_ok(),
@@ -380,8 +380,8 @@ pub(super) fn probe_body(probe: ProbeId, payload: &[u8]) -> bool {
         ProbeId::PostgresqlPort => is_plausible_postgresql_payload(payload),
         // Les sections doivent consommer exactement le datagramme ; sur TCP,
         // la longueur prefixee doit tenir dans le segment.
-        ProbeId::Dns => DnsPacket::try_from(payload).is_ok(),
-        ProbeId::DnsTcp => DnsPacket::try_from_tcp(payload).is_ok(),
+        ProbeId::Dns => DnsPacket::is_udp_match(payload),
+        ProbeId::DnsTcp => DnsPacket::is_tcp_match(payload),
         // Un record TLS 1.2 va jusqu'a 18 437 octets, au-dela de PROBE_CAP.
         ProbeId::Tls => TlsPacket::try_from(payload).is_ok(),
         // La banniere en tete du segment, avant HTTP ; apres des lignes de

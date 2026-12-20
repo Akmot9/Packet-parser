@@ -56,6 +56,13 @@ pub fn parse_dns_name(message: &[u8], start: usize) -> Result<(String, usize), D
     Ok((name, next))
 }
 
+/// Valide le nom à `start` sans le reconstruire, et retourne l'offset du
+/// premier octet qui le suit : le premier parcours de [`parse_dns_name`],
+/// seul. Les sondes du dispatch s'arrêtent là (#403).
+pub(crate) fn skip_dns_name(message: &[u8], start: usize) -> Result<usize, DnsQueryParseError> {
+    walk_dns_name(message, start, |_| {})
+}
+
 /// `true` quand chaque label du nom à `start` est de l'UTF-8, donc rendu tel
 /// quel par [`parse_dns_name`] ; avec l'offset qui suit le nom. Le texte du
 /// nom ne le dit pas : un `\` y vient d'un label échappé comme d'un label
@@ -198,16 +205,56 @@ fn parse_resource_record_with_mode<'a>(
     mdns: bool,
 ) -> Result<RawRecord<'a>, DnsQueryParseError> {
     let (name, after_name) = parse_dns_name(message, *offset)?;
+    let fields = read_record_fields(message, after_name)?;
+    let rclass = if mdns {
+        super::dns_class::DnsClass::from_mdns(fields.raw_rclass).0
+    } else {
+        fields.raw_rclass
+    };
+    *offset = fields.end;
 
+    Ok(RawRecord {
+        name,
+        rtype: fields.rtype,
+        rclass,
+        ttl: fields.ttl,
+        data_length: fields.data_length,
+        data: fields.data,
+    })
+}
+
+/// Valide le resource record à `*offset` sans rien construire et avance
+/// l'offset après lui : les contrôles de [`parse_resource_record`], dans le
+/// même ordre, par les mêmes fonctions (#403). Le mode mDNS ne change que la
+/// lecture de la classe, jamais la validité.
+pub(crate) fn skip_resource_record(
+    message: &[u8],
+    offset: &mut usize,
+) -> Result<(), DnsQueryParseError> {
+    let after_name = skip_dns_name(message, *offset)?;
+    *offset = read_record_fields(message, after_name)?.end;
+    Ok(())
+}
+
+/// La partie fixe d'un resource record et sa rdata, après le nom.
+struct RecordFields<'a> {
+    rtype: u16,
+    raw_rclass: u16,
+    ttl: u32,
+    data_length: u16,
+    data: &'a [u8],
+    /// Offset du premier octet après le record.
+    end: usize,
+}
+
+fn read_record_fields(
+    message: &[u8],
+    after_name: usize,
+) -> Result<RecordFields<'_>, DnsQueryParseError> {
     // Type (2) + classe (2) + TTL (4) + longueur des données (2).
     check_dns_query_size(message, after_name, 10)?;
     let rtype = u16::from_be_bytes([message[after_name], message[after_name + 1]]);
     let raw_rclass = u16::from_be_bytes([message[after_name + 2], message[after_name + 3]]);
-    let rclass = if mdns {
-        super::dns_class::DnsClass::from_mdns(raw_rclass).0
-    } else {
-        raw_rclass
-    };
     let ttl = u32::from_be_bytes([
         message[after_name + 4],
         message[after_name + 5],
@@ -218,17 +265,15 @@ fn parse_resource_record_with_mode<'a>(
 
     let data_start = after_name + 10;
     check_dns_query_size(message, data_start, data_length as usize)?;
-    let data = &message[data_start..data_start + data_length as usize];
+    let end = data_start + data_length as usize;
 
-    *offset = data_start + data_length as usize;
-
-    Ok(RawRecord {
-        name,
+    Ok(RecordFields {
         rtype,
-        rclass,
+        raw_rclass,
         ttl,
         data_length,
-        data,
+        data: &message[data_start..end],
+        end,
     })
 }
 

@@ -20,7 +20,10 @@ use dns_authoritative::AuthoritativeNameServer;
 use dns_header::DnsHeader;
 use dns_queries::DnsQueries;
 use std::fmt;
-use utils::name::{RawRecord, is_dns_name_utf8, parse_mdns_resource_record, parse_resource_record};
+use utils::name::{
+    RawRecord, is_dns_name_utf8, parse_mdns_resource_record, parse_resource_record,
+    skip_resource_record,
+};
 
 /// DNS Packet
 ///
@@ -60,9 +63,7 @@ impl<'a> DnsPacket<'a> {
     /// Decode la forme datagramme et retourne, avec le paquet, l'offset ou
     /// s'arrete la derniere section.
     fn parse_datagram(bytes: &'a [u8]) -> Result<(Self, usize), DnsPacketError> {
-        check_dns_minimum_size(bytes)?;
-
-        let header = DnsHeader::try_from(bytes)?;
+        let header = datagram_header(bytes)?;
         Self::parse_sections(bytes, header)
     }
 
@@ -106,12 +107,51 @@ impl<'a> DnsPacket<'a> {
     /// 53 le lit, echappe en `\DDD` ; la sonde aveugle garde l'exigence
     /// d'UTF-8 qu'elle avait. Elle la juge sur les octets du fil, pas sur le
     /// texte du nom : un label UTF-8 peut porter un `\` (#383).
+    ///
+    /// Elle ne construit rien (#403) : l'en-tete, puis les sections validees
+    /// par [`skip_sections`].
     pub(crate) fn is_blind_udp_match(bytes: &[u8]) -> bool {
+        datagram_header(bytes).is_ok_and(|header| {
+            skip_sections(bytes, &header.counts).is_ok_and(|end| end == bytes.len())
+                && header.counts.iter().any(|&count| count != 0)
+                && has_only_utf8_names(bytes, &header.counts)
+        })
+    }
+
+    /// La sonde aveugle telle qu'elle s'ecrivait avant #403, en decodant
+    /// tout le message : la reference du test differentiel du dispatch.
+    #[cfg(test)]
+    pub(crate) fn is_blind_udp_match_by_decoding(bytes: &[u8]) -> bool {
         DnsPacket::parse_datagram(bytes).is_ok_and(|(packet, end)| {
             end == bytes.len()
                 && packet.header.counts.iter().any(|&count| count != 0)
                 && has_only_utf8_names(bytes, &packet.header.counts)
         })
+    }
+
+    /// Sonde du port 53 sur UDP : la decision de [`TryFrom::try_from`], sans
+    /// rien construire (#403).
+    pub(crate) fn is_udp_match(bytes: &[u8]) -> bool {
+        datagram_header(bytes).is_ok_and(|header| skip_sections(bytes, &header.counts).is_ok())
+    }
+
+    /// Sonde du port 53 sur TCP : la decision de [`Self::try_from_tcp`],
+    /// sans rien construire (#403).
+    pub(crate) fn is_tcp_match(bytes: &[u8]) -> bool {
+        tcp_message(bytes)
+            .is_ok_and(|(message, header)| skip_sections(message, &header.counts).is_ok())
+    }
+
+    /// Sonde mDNS : la decision de [`Self::try_from_mdns`], sans rien
+    /// construire (#403).
+    pub(crate) fn is_mdns_match(bytes: &[u8]) -> bool {
+        mdns_header(bytes).is_ok_and(|header| skip_sections(bytes, &header.counts).is_ok())
+    }
+
+    /// Sonde LLMNR : la decision de [`Self::try_from_llmnr`], sans rien
+    /// construire (#403).
+    pub(crate) fn is_llmnr_match(bytes: &[u8]) -> bool {
+        llmnr_header(bytes).is_ok_and(|header| skip_sections(bytes, &header.counts).is_ok())
     }
 
     /// Decode un message DNS transporte sur TCP (RFC 1035 §4.2.2) : le flux
@@ -124,19 +164,7 @@ impl<'a> DnsPacket<'a> {
     /// le segment : c'est elle qui distingue un vrai flux DNS/TCP d'un payload
     /// arbitraire commencant par deux octets quelconques.
     pub fn try_from_tcp(bytes: &'a [u8]) -> Result<Self, DnsPacketError> {
-        check_dns_minimum_size(bytes)?;
-
-        let declared = usize::from(u16::from_be_bytes([bytes[0], bytes[1]]));
-        let message = bytes
-            .get(2..2 + declared)
-            .ok_or(DnsPacketError::InsufficientData {
-                expected: 2 + declared,
-                actual: bytes.len(),
-            })?;
-        // Une reponse peut laisser sa question vide : les messages AXFR qui
-        // suivent le premier (RFC 5936 §2.2.1, #297).
-        check_dns_minimum_size(message)?;
-        let header = DnsHeader::try_from_tcp(message)?;
+        let (message, header) = tcp_message(bytes)?;
         Self::parse_sections(message, header).map(|(packet, _)| packet)
     }
 
@@ -146,9 +174,7 @@ impl<'a> DnsPacket<'a> {
     /// unsolicited announcements that never echo a question — rejected by
     /// the strict `TryFrom` used for classic unicast DNS.
     pub fn try_from_mdns(bytes: &'a [u8]) -> Result<Self, DnsPacketError> {
-        check_dns_minimum_size(bytes)?;
-
-        let header = DnsHeader::try_from_mdns(bytes)?;
+        let header = mdns_header(bytes)?;
 
         let mut offset = 12;
         let queries = DnsQueries::parse_mdns(bytes, &mut offset, header.counts[0])?;
@@ -187,9 +213,7 @@ impl<'a> DnsPacket<'a> {
     /// formats se recouvrent sur le wire — seul le port UDP (53 vs 5355)
     /// tranche, et c'est la table de dispatch qui applique cette garde.
     pub fn try_from_llmnr(bytes: &'a [u8]) -> Result<Self, DnsPacketError> {
-        check_dns_minimum_size(bytes)?;
-
-        let header = DnsHeader::try_from_llmnr(bytes)?;
+        let header = llmnr_header(bytes)?;
 
         let mut offset = 12;
         let queries = DnsQueries::parse(bytes, &mut offset, header.counts[0])?;
@@ -211,6 +235,62 @@ impl<'a> DnsPacket<'a> {
             additionals,
         })
     }
+}
+
+/// L'en-tete d'un message en forme datagramme : ce que lisent, avant les
+/// sections, [`DnsPacket::try_from`] et les sondes du port 53 et aveugle.
+fn datagram_header(bytes: &[u8]) -> Result<DnsHeader, DnsPacketError> {
+    check_dns_minimum_size(bytes)?;
+    Ok(DnsHeader::try_from(bytes)?)
+}
+
+/// Le premier message d'un segment TCP, sans son prefixe de longueur, et son
+/// en-tete : ce que lisent, avant les sections, [`DnsPacket::try_from_tcp`]
+/// et sa sonde.
+fn tcp_message(bytes: &[u8]) -> Result<(&[u8], DnsHeader), DnsPacketError> {
+    check_dns_minimum_size(bytes)?;
+
+    let declared = usize::from(u16::from_be_bytes([bytes[0], bytes[1]]));
+    let message = bytes
+        .get(2..2 + declared)
+        .ok_or(DnsPacketError::InsufficientData {
+            expected: 2 + declared,
+            actual: bytes.len(),
+        })?;
+    // Une reponse peut laisser sa question vide : les messages AXFR qui
+    // suivent le premier (RFC 5936 §2.2.1, #297).
+    check_dns_minimum_size(message)?;
+    let header = DnsHeader::try_from_tcp(message)?;
+    Ok((message, header))
+}
+
+/// L'en-tete d'un message mDNS : [`DnsPacket::try_from_mdns`] et sa sonde.
+fn mdns_header(bytes: &[u8]) -> Result<DnsHeader, DnsPacketError> {
+    check_dns_minimum_size(bytes)?;
+    Ok(DnsHeader::try_from_mdns(bytes)?)
+}
+
+/// L'en-tete d'un message LLMNR : [`DnsPacket::try_from_llmnr`] et sa sonde.
+fn llmnr_header(bytes: &[u8]) -> Result<DnsHeader, DnsPacketError> {
+    check_dns_minimum_size(bytes)?;
+    Ok(DnsHeader::try_from_llmnr(bytes)?)
+}
+
+/// Valide les quatre sections qui suivent l'en-tete sans rien construire, et
+/// retourne l'offset ou s'arrete la derniere : la decision et l'offset de
+/// `parse_sections`, par les memes controles dans le meme ordre (#403). Un
+/// nom n'est parcouru qu'une fois, pour le valider ; ni `String` ni `Vec`.
+/// Le mode mDNS ne change que la lecture des classes, jamais la validite :
+/// le parcours sert aux cinq sondes.
+fn skip_sections(message: &[u8], counts: &[u16; 4]) -> Result<usize, DnsPacketError> {
+    let mut offset = 12;
+    DnsQueries::skip(message, &mut offset, counts[0])?;
+    for &count in &counts[1..] {
+        for _ in 0..count {
+            skip_resource_record(message, &mut offset)?;
+        }
+    }
+    Ok(offset)
 }
 
 /// Les noms des questions et des enregistrements sont-ils tous de l'UTF-8 ?
