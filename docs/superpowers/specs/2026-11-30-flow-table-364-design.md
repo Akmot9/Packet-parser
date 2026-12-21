@@ -42,7 +42,7 @@ Critères de succès :
 
 ## 3. Mesures (spike `examples/flow_spike.rs`, PR #408)
 
-Corpus du dépôt : 254 fichiers, 399 095 trames, 15 011 trames RTP selon tshark.
+Corpus du dépôt (main en 13.5.0) : 256 fichiers, 399 187 trames, 15 011 trames RTP selon tshark.
 Chaque niveau d'un tunnel compte comme une conversation à part. Trois
 fichiers ne sont lus qu'en partie par `pcap-file` (deux captures MQTT et
 `wireshark_8805_packets.cap`) : le spike les signale, les totaux les excluent.
