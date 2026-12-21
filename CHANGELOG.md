@@ -6,8 +6,241 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
 
 ## [Non publie]
 
+## [13.5.0] - 2026-12-20
+
+Mineure, sans rupture : deux decodeurs de couche internet, EAPOL (IEEE
+802.1X, #394) et DEC MOP (#395) ; les sondes de `parse` ne construisent
+plus le paquet qu'elles jugent (#403, #404, #405), soit 1 798 allocations
+au lieu de 140 219 sur les 399 187 trames de `pcaps_exemple/` ; GIOP rend
+le meme resultat en 32 et en 64 bits (#401), et la CI teste une cible
+32 bits (#399).
+
+### Corrige
+
+- **GIOP : une taille de message pleine donne le meme resultat en 32 et en
+  64 bits** (#401). Pour les douze tailles declarees de `0xFFFFFFF4` a
+  `0xFFFFFFFF`, la somme avec les 12 octets d'en-tete deborde un `usize` de
+  32 bits : `GiopPacket::try_from` rendait alors `InvalidSize` et le payload
+  sortait `Unknown`, quand une cible 64 bits l'acceptait tronque et
+  l'etiquetait `GIOP`. L'addition sature, comme pour PostgreSQL et NMF
+  depuis la 13.4.1 : le message est accepte tronque sur les deux largeurs.
+  Rien ne change sur une cible 64 bits.
+
+### Infrastructure
+
+- **CI : les tests tournent aussi sur une cible 32 bits** (#399), a chaque
+  PR, dans le job `i686` : `cargo test -p packet_parser --target
+  i686-unknown-linux-musl --all-features --locked`, lie par `rust-lld` sans
+  paquet systeme. Aucun job ne compilait une cible 32 bits, alors que quatre
+  decodeurs y ont deja deborde sur une longueur lue sur le fil (DNP3,
+  PostgreSQL, NMF, GIOP). Le profil de test garde `overflow-checks` : un
+  debordement y panique. Pour le lancer en local : `rustup target add
+  i686-unknown-linux-musl`, puis la meme commande avec
+  `RUSTFLAGS="-C linker=rust-lld -C link-self-contained=yes"`.
+
+### Securite
+
+- **`serde_json` 1.0.157** dans `Cargo.lock` et dans ceux de `plugin/`,
+  `benches/`, `tools/lab/` et `tools/compare/`, pour RUSTSEC-2026-0649,
+  RUSTSEC-2026-0650 et RUSTSEC-2026-0659. `cargo audit` et `cargo deny`
+  etaient rouges sur `main` depuis le 2026-12-07. `serde_json` n'est
+  qu'une dependance de developpement de la crate (ses tests) : aucun
+  utilisateur de la crate publiee n'etait expose.
+
+### Documentation
+
+- **`CONTRIBUTING.md` : un commit pousse apres la revue automatique est relu
+  avant la fusion** (#397), par une nouvelle demande de revue ou par une
+  relecture a la main notee dans la PR. La revue ne passe qu'a l'ouverture :
+  quatre PR du 2026-11-23 portaient chacune un commit que seul son auteur
+  avait lu. Ces quatre commits (`d7d40b9`, `8525b9c`, `69b3dbc`, `18c5bde`)
+  sont relus, sans constat sur ce que rend `parse` ; `parse_kerberos` et
+  `parse_netbios` ont ete fuzzes 300 s chacun sur `main` (17,4 et
+  42,2 millions d'executions, aucun arret).
+- **Kerberos : la rustdoc de `RecordLengthMismatch`** ne dit plus que le bit
+  reserve de la marque en releve : depuis la 13.4.0 il rend
+  `InvalidRecordMark`.
+
+### Change
+
+- **La sonde DNP3 ne recopie plus les donnees utilisateur** (#405, fin).
+  Elle applique les controles du decodeur, en-tete de liaison, CRC de
+  chaque bloc et en-tete applicatif, par les memes fonctions
+  (`split_link_frame`, `for_each_block`, `application_header`), sans le
+  `Vec` de donnees ni celui des trames. Sur `pcaps_exemple/` : 516
+  allocations pour 218 trames avant, 0 apres ; le corpus entier passe de
+  2 314 allocations a 1 798. `Dnp3Packet` rend les memes valeurs et les
+  memes erreurs. Ce que les sondes allouent encore sur ce corpus, mesure
+  et laisse : FTP 94, SMTP 25, GIOP 16, PostgreSQL 13, et 61 sur des
+  trames `Unknown` (HTTP pour 55), soit 209 allocations.
+- **La sonde COTP sous TPKT ne garde plus les parametres** (#404, suite).
+  Le decodage d'un en-tete est generique sur l'endroit ou vont ses
+  parametres : `CotpHeader::from_bytes` les garde dans son `Vec`, la sonde
+  n'en retient qu'une empreinte, les trois faits que sa garde stricte lit.
+  Sur `pcaps_exemple/` : 264 allocations pour 264 trames COTP avant, 0
+  apres ; le corpus entier passe de 2 578 allocations a 2 314.
+  `CotpHeader` rend les memes valeurs et les memes erreurs.
+- **Les deux sondes PostgreSQL ne construisent plus le paquet** (#405,
+  suite) : la sonde aveugle et celle du port suivent le parcours du
+  decodeur (`walk_packet`) et n'en retiennent que leur verdict, message par
+  message. Sur `pcaps_exemple/` : 313 allocations pour 278 trames avant, 13
+  apres, celles des parametres d'un message de demarrage ; le corpus entier
+  passe de 2 880 allocations a 2 578. Le decodeur public rend les memes
+  valeurs et les memes erreurs.
+- **Les sondes IEC 104 et SNMP ne gardent plus ce qu'elles valident**
+  (#405, suite). Chacune suit le parcours de son decodeur, qui prend un
+  mode « jeter » : les memes controles, dans le meme ordre, sans les
+  `Vec` d'APDU, d'objets d'information et de variable bindings. Sur
+  `pcaps_exemple/` : IEC 104 1,95 allocation par trame et SNMP 0,39 avant,
+  0 apres ; le corpus entier passe de 3 818 allocations a 2 880. Les
+  decodeurs publics rendent les memes valeurs et les memes erreurs.
+- **Les sondes IKE, NBNS et RTPS ne construisent plus le paquet** (#405,
+  suite). Chacune partage son parcours avec son decodeur (`walk_message`
+  pour IKE et pour RTPS, `walk_nbns`) : memes controles, dans le meme ordre,
+  et les elements que le decodeur garde, la sonde les jette. Sur
+  `pcaps_exemple/` : IKE 0,96 allocation par trame, NBNS 1,09 et RTPS 0,97
+  avant, 0 apres ; avec S7Comm (#404) et DNS (#403), le corpus entier passe
+  de 140 219 allocations a 3 818 pour 399 095 trames. Les decodeurs publics
+  rendent les memes valeurs et les memes erreurs ; ils ne reservent plus
+  leur liste qu'au premier element, donc un message refuse avant lui
+  n'alloue rien.
+- **La sonde S7Comm ne construit plus le paquet** (#404). `parse` ne garde
+  d'une trame S7Comm que son etiquette ; la sonde decodait pourtant TPKT,
+  COTP, l'en-tete S7 et les items de parametre dans un `S7CommPacket`, puis
+  le jetait. Le decodeur public et la sonde partagent maintenant un seul
+  parcours, generique sur un puits : le decodeur garde les items, la sonde
+  non. Sur `pcaps_exemple/`, les 105 205 trames S7Comm passent de 52 458
+  allocations a 0 (0,50 par trame, 75 octets), et le corpus entier de
+  140 219 a 87 761. `frame/s7comm` du bench : 77,7 ns avant, 74,6 ns apres,
+  meme machine, meme coeur ; `corpus/subset` ne bouge pas (72,6 et 72,9 µs).
+  Le decodeur public rend les memes valeurs et les memes erreurs. La sonde
+  COTP (264 trames, une allocation chacune) n'est pas traitee.
+- **Les cinq sondes DNS ne construisent plus le message** (#403) : DNS sur
+  UDP et sur TCP, sonde aveugle, mDNS et LLMNR. `parse` ne garde d'une
+  trame DNS que son etiquette ; les sondes appelaient pourtant le decodeur
+  complet et jetaient ses `Vec` et ses `String`. Elles valident maintenant
+  l'en-tete puis les sections par les controles du decodeur, dans le meme
+  ordre et par les memes fonctions (`skip_sections`, `skip_dns_name`,
+  `skip_resource_record`) : un nom n'est parcouru qu'une fois, rien n'est
+  alloue. Sur `pcaps_exemple/` : DNS 2,26 allocations par trame, mDNS 6,30
+  et LLMNR 2,00 avant, 0 apres ; les trames `Unknown` passent de 1 528
+  allocations a 63, et le corpus entier de 135 081 a 58 802. Bench, meme
+  machine, meme coeur : `frame/dns` 268 ns avant, 102 ns apres ;
+  `corpus/subset` 73,3 µs avant, 62,4 µs apres ; un payload que rien ne
+  reconnait (`frame/unknown_l7_reference`) ne bouge pas, 96 ns. Les
+  decodeurs publics rendent les memes valeurs et les memes erreurs.
+- **Sept sondes ne construisent plus le paquet qu'elles jugent** (#405) :
+  DIS (stricte et tolerante), RADIUS, RDP, Modbus/TCP (sur port et a
+  l'aveugle) et UMAS. Chacune partage son parcours avec le decodeur public,
+  qui garde les elements que la sonde laisse passer : la decision ne peut
+  pas diverger, et un test la compare au decodeur sur les payloads du
+  corpus et leurs mutations (181 757 payloads par sonde). `parse` n'alloue
+  plus rien pour ces etiquettes sur `pcaps_exemple/` : DIS (6 272 octets
+  par trame), RADIUS (373), RDP (258), Modbus/TCP, Modbus/UDP et UMAS (128)
+  passent de 1 allocation par trame a 0.
+- **Trafic non reconnu** : 0,09 allocation par trame `Unknown` avant, 0,03
+  apres (5 211 allocations sur 60 390 trames, puis 1 528). Les sondes qui
+  allouaient avant de refuser sont nommees dans #405 : la sonde DNS aveugle
+  pour les trois quarts, DIS pour 14 %. Les sections DNS ne reservent plus
+  leur place avant d'avoir lu leur premier element. Il reste a la sonde DNS
+  aveugle les messages refuses apres leur premiere question (#403).
+- **Decodeurs publics** : valeurs et erreurs inchangees. `DisPacket` ne
+  reserve plus un douzieme du datagramme en PDU, mais la place de ceux qu'il
+  lit.
+
+### Ajoute
+
+- **EAPOL** (IEEE 802.1X, #394) : l'authentification d'un port Ethernet ou
+  d'une station Wi-Fi et l'accord de cles de MACsec, directement sur
+  Ethernet (EtherType `0x888E`), n'avaient pas de nom : la trame s'arretait
+  a la couche liaison, EtherType `Unknown (0x888E)`. Comme LLDP, elle se
+  decode dans la couche internet : `NetworkProtocol::Eapol` et
+  `InternetDetails::Eapol` (fin d'enum), `InternetError::EapolError`,
+  `EAPOL` dans la table des EtherType.
+  `parse::internet::protocols::eapol::EapolFrame` lit la version, le type
+  de paquet (`EapolPacketType`, `#[non_exhaustive]` : EAP-Packet, Start,
+  Logoff, Key, Encapsulated-ASF-Alert, MKA, les trois Announcement du
+  tableau 11-3 d'IEEE 802.1X-2020 ; toute autre valeur est gardee dans
+  `Unknown`, pas refusee), la longueur du corps, le corps emprunte a la
+  trame et le bourrage qui le suit dans une trame Ethernet courte. Deux
+  refus (`EapolParseError`) : moins de quatre octets, et un corps annonce
+  au-dela de la trame, qui font une couche internet corrompue. Pour un
+  EAPOL-EAP, `EapolFrame::eap` lit a la demande l'en-tete EAP de la
+  RFC 3748 (`EapHeader` : `EapCode`, identifiant, longueur, octet de type
+  d'une requete ou d'une reponse, et d'un Initiate ou d'un Finish de la
+  RFC 6696, donnees empruntees) ; les corps
+  d'EAPOL-Key et d'EAPOL-MKA restent des octets. EAPOL n'est pas sonde a
+  l'aveugle par `Internet::try_from` : quatre octets d'en-tete ne prouvent
+  rien sans l'EtherType. Parite avec tshark 4.6.10 sur les 229 trames EAPOL
+  que la crate atteint (`tests/eapol_golden.rs`, oracle
+  `tools/eapol_oracle.sh`) : les 144 EAPOL-MKA sous VLAN de
+  `The-Ultimate-PCAP.pcapng`, lue en place, et 85 trames de deux captures
+  versees dans `protocols/eapol/` (wiki et tracker Wireshark, voir
+  `SOURCE.md`) — 68 EAPOL-MKA d'un commutateur Cisco, 13 EAPOL-EAP et 4
+  EAPOL-Key d'une authentification EAP-TTLS ; aucune autre trame de ces
+  captures ne passe pour de l'EAPOL. Limites : aucune capture versee ne
+  porte d'EAPOL-Start ni d'EAPOL-Logoff, couverts par des tests unitaires
+  synthetiques (la capture du tracker Wireshark qui porte un Logoff attend
+  la decision de #396), et les 12 trames EAPOL de `protocols/ieee80211/`,
+  sous radiotap et 802.11, ne sont pas atteintes (la crate ne deroule pas le
+  802.11 natif d'une capture). Une trame EAPOL a desormais une couche
+  internet `EAPOL` (`protocol_internet` et `ethertype` en JSON), toujours
+  sans application : dans l'histogramme golden, seules les 92 trames des
+  captures ajoutees s'ajoutent a « (sans application) » (7 571 -> 7 663).
+  Cible de fuzz `parse_eapol`.
+- **DEC MOP** (Maintenance Operations Protocol, DECnet Phase IV, #395) : le
+  chargement, le vidage memoire et la console a distance d'un equipement,
+  directement sur Ethernet, n'avaient pas de nom : la trame s'arretait a la
+  couche liaison, EtherType `Unknown (0x6002)`. Des equipements reseau en
+  emettent encore un message periodique, le System ID, vers la
+  multidiffusion `AB-00-00-02-00-00`. Les deux EtherTypes sont nommes dans
+  la table (`0x6001` `DEC MOP Dump/Load`, `0x6002` `DEC MOP Remote Console`)
+  et se decodent dans la couche internet : `NetworkProtocol::MopDumpLoad`
+  et `NetworkProtocol::MopRemoteConsole`, `InternetDetails::Mop`,
+  `InternetError::MopError` (fin d'enum), sous les noms `MOP Dump/Load` et
+  `MOP Remote Console`. `parse::internet::protocols::mop::MopMessage` lit
+  la longueur des donnees (deux octets, poids faible d'abord), le code du
+  message (`MopCode`, `#[non_exhaustive]` : les 21 codes de la
+  specification ; 16, 18 et toute autre valeur sont gardes dans `Unknown`,
+  pas refuses), le corps emprunte a la trame et ce qui suit la longueur
+  annoncee. Pour un System ID (code 7), `MopMessage::system_id` rend
+  l'octet reserve, le numero de recu et un iterateur sur les champs
+  d'information (`MopInfoField` : `MopInfoType` et valeur empruntee), avec
+  des accesseurs types la ou la specification fixe la longueur
+  (`maintenance_version`, `functions`, `address`, `u16_value`, `u8_value`) ;
+  SOFTWARE ID, SYSTEM TIME et les plages « RELATED » restent des octets.
+  Les autres codes (Request ID, Boot, Counters, console, chargement) sont
+  nommes sans etre decodes. Refus (`MopParseError`) : longueur coupee,
+  nulle ou au-dela de la trame ; System ID sans ses champs fixes ; champ
+  d'information coupe ou qui deborde du message. Un a trois octets nuls en
+  fin de System ID sont du bourrage (`MopSystemId::padding`), que la
+  version 4.0.0 de la specification (EK-DNA11-FS-001, 1992, §5.5.3) demande
+  d'accepter. Pas de sonde aveugle.
+  Le format vient de deux specifications de Digital Equipment Corporation,
+  relues pour tout ce qui est decode : *Maintenance Operations
+  Functional Specification* (AA-X436A-TK, 1983, MOP 3.0.0, §5 et annexes A
+  et B) et *Ethernet Data Link Functional Specification* (AA-Y298A-TK,
+  1983, §7.2), recoupees avec `mopdef.h` du `mopd` de NetBSD. Deux points
+  que la lecture des octets ne donnait pas : la longueur est un champ de la
+  liaison Ethernet de DNA, pas de MOP, et les codes sortent d'un seul
+  espace — un code designe le meme message sous les deux EtherTypes, le
+  decodeur est donc le meme. **Wireshark n'a pas de dissecteur MOP** : il
+  n'y a pas d'oracle tshark, et `tests/mop_golden.rs` fige ce que la
+  lecture de la specification donne, octet par octet, sur les 12 System ID
+  de `The-Ultimate-PCAP.pcapng`, lue en place (tous sous `0x6002` : 2 sous
+  VLAN, 2 en Ethernet II, 8 sur une interface IEEE 802.3br) ; aucune autre
+  trame de la capture ne passe pour du MOP. Limites : aucune capture du
+  depot ne porte de `0x6001` ni d'autre code que 7, couverts par des tests
+  unitaires synthetiques ; la valeur 121 de COMMUNICATION DEVICE de ces
+  trames n'est pas dans l'annexe A de 1983 et reste un nombre. Ces trames
+  ont desormais une couche internet, toujours sans application : aucune
+  etiquette de l'histogramme golden ne bouge, aucun compteur de test non
+  plus. Cible de fuzz `parse_mop`.
+
 ### Outillage
 
+- **`tools/verbench/run.sh`** : une liste d'affinite illisible (un `taskset`
+  sans `-cp`) laisse la mesure non epinglee au lieu d'arreter le releve.
 - **`tools/verbench` : releve refait jusqu'a la 13.4.1**, et avec lui
   `images/perf_by_version.svg`, la courbe du README. `perf_by_version.json`
   porte 53 mesures, les 52 versions publiees depuis la 1.0.0 et la copie

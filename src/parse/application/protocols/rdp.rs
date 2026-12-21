@@ -292,31 +292,61 @@ impl<'a> TryFrom<&'a [u8]> for RdpPacket<'a> {
     type Error = RdpParseError;
 
     fn try_from(payload: &'a [u8]) -> Result<Self, Self::Error> {
-        let mut pdus = Vec::with_capacity(bounded_capacity(4, payload.len(), 7));
-        let mut truncated = false;
-        let mut offset = 0;
-        while offset < payload.len() {
-            let rest = &payload[offset..];
-            ensure_len(
-                rest,
-                usize::from(crate::checks::application::rdp::TPKT_MIN_LENGTH),
-            )?;
-            validate_tpkt_header(rest[0], rest[1])?;
-            let tpkt_length = extract_tpkt_length([rest[2], rest[3]])?;
-            let end = usize::from(tpkt_length).min(rest.len());
-            truncated = usize::from(tpkt_length) > rest.len();
-            let tpdu = &rest[TPKT_HEADER_LENGTH..end];
-            pdus.push(parse_tpdu(tpkt_length, tpdu)?);
-            offset += end;
-        }
-        if pdus.is_empty() {
-            return Err(RdpParseError::Truncated {
-                expected: usize::from(crate::checks::application::rdp::TPKT_MIN_LENGTH),
-                actual: 0,
-            });
-        }
+        let capacity = bounded_capacity(4, payload.len(), 7);
+        // La place vient avec le premier TPKT lu : un segment refuse a son
+        // premier TPKT n'alloue rien.
+        let mut pdus = Vec::new();
+        let truncated = walk_tpkts(payload, |pdu| {
+            if pdus.is_empty() {
+                pdus.reserve_exact(capacity);
+            }
+            pdus.push(pdu);
+        })?;
         Ok(RdpPacket { pdus, truncated })
     }
+}
+
+impl RdpPacket<'_> {
+    /// Sonde du dispatch : la decision de [`TryFrom::try_from`], sans rien
+    /// construire (#405).
+    pub(crate) fn is_match(payload: &[u8]) -> bool {
+        walk_tpkts(payload, |_| {}).is_ok()
+    }
+}
+
+/// Le parcours que partagent le decodeur et la sonde : chaque TPKT du
+/// segment, le dernier eventuellement coupe. `keep` recoit chaque PDU ; le
+/// decodeur les garde, la sonde non. Rend `truncated` ; un segment sans
+/// aucun TPKT est refuse.
+fn walk_tpkts<'a>(
+    payload: &'a [u8],
+    mut keep: impl FnMut(RdpPdu<'a>),
+) -> Result<bool, RdpParseError> {
+    let mut truncated = false;
+    let mut offset = 0;
+    while offset < payload.len() {
+        let rest = &payload[offset..];
+        ensure_len(
+            rest,
+            usize::from(crate::checks::application::rdp::TPKT_MIN_LENGTH),
+        )?;
+        validate_tpkt_header(rest[0], rest[1])?;
+        let tpkt_length = extract_tpkt_length([rest[2], rest[3]])?;
+        let end = usize::from(tpkt_length).min(rest.len());
+        truncated = usize::from(tpkt_length) > rest.len();
+        let tpdu = &rest[TPKT_HEADER_LENGTH..end];
+        keep(parse_tpdu(tpkt_length, tpdu)?);
+        offset += end;
+    }
+    // Un TPKT avance d'au moins `TPKT_MIN_LENGTH` octets : aucun PDU, c'est
+    // un segment vide.
+    if offset == 0 {
+        return Err(RdpParseError::Truncated {
+            expected: usize::from(crate::checks::application::rdp::TPKT_MIN_LENGTH),
+            actual: 0,
+        });
+    }
+    Ok(truncated)
 }
 
 fn parse_tpdu(tpkt_length: u16, tpdu: &[u8]) -> Result<RdpPdu<'_>, RdpParseError> {

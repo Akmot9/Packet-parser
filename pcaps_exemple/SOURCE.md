@@ -69,6 +69,36 @@ leur provenance manquante.
 - Source de nombreux golden tests (LLMNR, NBNS, SSDP, SSH, STP, ICMPv6,
   DNS…) : voir les commentaires `pcaps_exemple/The-Ultimate-PCAP.pcapng`
   dans `src/` et `tests/`.
+- **DEC MOP (#395) : un golden sans oracle tshark.** La capture porte douze
+  trames DEC MOP, toutes sous l'EtherType `0x6002` (Remote Console), aucune
+  sous `0x6001` (Dump/Load) : les trames 3413 et 4717 sous étiquette VLAN,
+  23603 et 23610 en Ethernet II, et 24695, 24873, 25595, 27220, 27417,
+  28822, 29807 et 31109 sur une interface IEEE 802.3br (préambule et SMD
+  capturés). Ce sont douze messages *System ID* de 61 octets, émis vers
+  `AB-00-00-02-00-00` par des équipements Cisco, identiques à l'adresse
+  matérielle près. **Wireshark n'a pas de dissecteur MOP** (`tshark -G
+  protocols`, 4.6.10 : rien ; les trames sortent en `data`) : aucun oracle
+  tshark n'existe pour elles. Les valeurs figées dans `tests/mop_golden.rs`
+  ont été lues à la main dans les octets (`tshark -x`), contre deux
+  spécifications de Digital Equipment Corporation, numérisées avec une
+  couche texte lisible sur bitsavers.org :
+  - *DECnet DNA Phase IV, Maintenance Operations Functional Specification*,
+    AA-X436A-TK, décembre 1983, MOP 3.0.0
+    (<http://www.bitsavers.org/pdf/dec/decnet/AA-X436A-TK_MOP_v3_Dec83.pdf>,
+    SHA-256 `725d5f04f16db05d…`) : §5 pour les codes de message, §5.3.3 pour
+    le System ID et ses types d'information, annexes A et B.3 ;
+  - *DECnet DNA Phase IV, Ethernet Data Link Functional Specification*,
+    AA-Y298A-TK, décembre 1983
+    (<http://www.bitsavers.org/pdf/dec/decnet/phase_IV/AA-Y298A-TK_DECnet_Phase_IV_Ethernet_Data_Link_Functional_Specification_198312.pdf>,
+    SHA-256 `a74912403087d387…`) : §7.2.1 pour les deux octets de longueur,
+    poids faible d'abord, que la liaison préfixe au message.
+
+  Source secondaire, indépendante, qui recoupe les codes et les types sans
+  les contredire : `usr.sbin/mopd/common/mopdef.h` de NetBSD (Mats O
+  Jansson, 1993-95). Lues le 2026-12-20. Un point reste hors des deux
+  spécifications de 1983 : la valeur 121 du champ COMMUNICATION DEVICE de
+  ces trames, absente de l'annexe A.1 ; le golden la fige comme un nombre,
+  sans nom.
 
 ## ftp.pcap
 

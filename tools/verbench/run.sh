@@ -36,15 +36,16 @@ mkdir -p "$BINS"
 # défaut, le dernier cœur de la liste d'affinité du processus : `nproc`
 # compte les cœurs sans les nommer, et dans un cpuset qui ne commence pas à
 # 0 (8-11 : quatre cœurs, aucun ne s'appelle 3) son résultat n'en désigne
-# aucun. Un cœur refusé laisse la mesure non épinglée, sans l'interrompre.
+# aucun. Un cœur refusé laisse la mesure non épinglée, sans l'interrompre ;
+# une liste d'affinité illisible (un taskset qui ne connaît pas `-cp`) aussi.
 PIN=()
 if command -v taskset > /dev/null 2>&1; then
-    ALLOWED=$(LC_ALL=C taskset -cp $$ | sed 's/.*: *//')
+    ALLOWED=$(LC_ALL=C taskset -cp $$ 2> /dev/null | sed 's/.*: *//') || ALLOWED=
     CORE=${VERBENCH_CORE:-${ALLOWED##*[,-]}}
-    if taskset -c "$CORE" true 2> /dev/null; then
+    if [ -n "$CORE" ] && taskset -c "$CORE" true 2> /dev/null; then
         PIN=(taskset -c "$CORE")
     else
-        echo "cœur $CORE hors de la liste d'affinité ($ALLOWED) : mesure non épinglée" >&2
+        echo "cœur « $CORE » refusé (liste d'affinité : « $ALLOWED ») : mesure non épinglée" >&2
     fi
 fi
 

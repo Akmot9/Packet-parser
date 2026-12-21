@@ -467,7 +467,43 @@ impl<'a> TryFrom<&'a [u8]> for Dnp3Packet<'a> {
     }
 }
 
-fn parse_link_frame(buf: &[u8]) -> Result<LinkFrame<'_>, Dnp3ParseError> {
+impl Dnp3Packet<'_> {
+    /// Sonde : la decision de `Dnp3Packet::try_from`, sans recopier les
+    /// donnees utilisateur ni garder les trames, donc sans allouer.
+    pub(crate) fn is_match(payload: &[u8]) -> bool {
+        let mut offset = 0;
+        // Au moins une trame, puis des trames jusqu'a la fin du payload.
+        loop {
+            let Ok(wire_len) = check_link_frame(&payload[offset..]) else {
+                return false;
+            };
+            offset += wire_len;
+            if offset >= payload.len() {
+                return true;
+            }
+        }
+    }
+}
+
+/// Les controles de [`parse_link_frame`], sans construire la trame : rend sa
+/// longueur sur le fil. Le decoupage des objets ne refuse jamais un
+/// fragment, donc seul l'en-tete applicatif reste a controler, et il tient
+/// dans le premier bloc.
+fn check_link_frame(buf: &[u8]) -> Result<usize, Dnp3ParseError> {
+    let (_, raw, user_len) = split_link_frame(buf)?;
+    for_each_block(raw, user_len, |_| {})?;
+    let first_block = &raw[DNP3_LINK_HEADER_LENGTH..][..user_len.min(DNP3_BLOCK_LENGTH)];
+    if let Some((&transport, fragment_start)) = first_block.split_first()
+        && (TransportHeader { raw: transport }).is_first()
+    {
+        application_header(fragment_start, user_len - 1)?;
+    }
+    Ok(raw.len())
+}
+
+/// L'en-tete de liaison, la trame sur le fil et la longueur de ses donnees
+/// utilisateur.
+fn split_link_frame(buf: &[u8]) -> Result<(LinkHeader, &[u8], usize), Dnp3ParseError> {
     ensure_len(buf, DNP3_LINK_HEADER_LENGTH)?;
     validate_start_bytes([buf[0], buf[1]])?;
     let (length, user_len) = extract_length(buf[2])?;
@@ -482,21 +518,37 @@ fn parse_link_frame(buf: &[u8]) -> Result<LinkFrame<'_>, Dnp3ParseError> {
     };
     let wire_len = link_frame_wire_length(user_len);
     ensure_len(buf, wire_len)?;
-    let raw = &buf[..wire_len];
+    Ok((header, &buf[..wire_len], user_len))
+}
 
-    let mut user_data = Vec::with_capacity(user_len);
+/// Les blocs de donnees utilisateur d'une trame, chacun apres le controle de
+/// son CRC : le decodeur les recopie bout a bout, la sonde les laisse.
+fn for_each_block<'a>(
+    raw: &'a [u8],
+    user_len: usize,
+    mut sink: impl FnMut(&'a [u8]),
+) -> Result<(), Dnp3ParseError> {
+    let mut read = 0;
     let mut offset = DNP3_LINK_HEADER_LENGTH;
     for block in 0.. {
-        if user_data.len() == user_len {
+        if read == user_len {
             break;
         }
-        let block_len = (user_len - user_data.len()).min(DNP3_BLOCK_LENGTH);
+        let block_len = (user_len - read).min(DNP3_BLOCK_LENGTH);
         let data = &raw[offset..offset + block_len];
         let crc = u16::from_le_bytes([raw[offset + block_len], raw[offset + block_len + 1]]);
         validate_block_crc(block, data, crc)?;
-        user_data.extend_from_slice(data);
+        sink(data);
+        read += block_len;
         offset += block_len + DNP3_CRC_LENGTH;
     }
+    Ok(())
+}
+
+fn parse_link_frame(buf: &[u8]) -> Result<LinkFrame<'_>, Dnp3ParseError> {
+    let (header, raw, user_len) = split_link_frame(buf)?;
+    let mut user_data = Vec::with_capacity(user_len);
+    for_each_block(raw, user_len, |data| user_data.extend_from_slice(data))?;
 
     let transport = user_data.first().map(|&raw| TransportHeader { raw });
     let application = match transport {
@@ -512,28 +564,39 @@ fn parse_link_frame(buf: &[u8]) -> Result<LinkFrame<'_>, Dnp3ParseError> {
     })
 }
 
-/// `fragment` commence a l'offset `base` de `user_data`.
-fn parse_application(fragment: &[u8], base: usize) -> Result<ApplicationFragment, Dnp3ParseError> {
-    if fragment.len() < DNP3_APPLICATION_HEADER_LENGTH {
-        return Err(Dnp3ParseError::ApplicationHeaderTooShort {
-            actual: fragment.len(),
-        });
-    }
+/// L'en-tete applicatif et sa longueur. `start` est le debut du fragment,
+/// qui fait `fragment_len` octets : le fragment entier pour le decodeur, ce
+/// qu'en porte le premier bloc pour la sonde, qui suffit a l'en-tete.
+fn application_header(
+    start: &[u8],
+    fragment_len: usize,
+) -> Result<(ApplicationHeader, usize), Dnp3ParseError> {
+    let too_short = || Dnp3ParseError::ApplicationHeaderTooShort {
+        actual: fragment_len,
+    };
+    let (&[control, function_code], after) = start
+        .split_first_chunk::<DNP3_APPLICATION_HEADER_LENGTH>()
+        .filter(|_| fragment_len >= DNP3_APPLICATION_HEADER_LENGTH)
+        .ok_or_else(too_short)?;
     let mut header = ApplicationHeader {
-        control: fragment[0],
-        function_code: fragment[1],
+        control,
+        function_code,
         internal_indications: None,
     };
-    let mut offset = DNP3_APPLICATION_HEADER_LENGTH;
-    if header.is_response() {
-        if fragment.len() < DNP3_APPLICATION_RESPONSE_HEADER_LENGTH {
-            return Err(Dnp3ParseError::ApplicationHeaderTooShort {
-                actual: fragment.len(),
-            });
-        }
-        header.internal_indications = Some([fragment[2], fragment[3]]);
-        offset = DNP3_APPLICATION_RESPONSE_HEADER_LENGTH;
+    if !header.is_response() {
+        return Ok((header, DNP3_APPLICATION_HEADER_LENGTH));
     }
+    let (&indications, _) = after
+        .split_first_chunk::<2>()
+        .filter(|_| fragment_len >= DNP3_APPLICATION_RESPONSE_HEADER_LENGTH)
+        .ok_or_else(too_short)?;
+    header.internal_indications = Some(indications);
+    Ok((header, DNP3_APPLICATION_RESPONSE_HEADER_LENGTH))
+}
+
+/// `fragment` commence a l'offset `base` de `user_data`.
+fn parse_application(fragment: &[u8], base: usize) -> Result<ApplicationFragment, Dnp3ParseError> {
+    let (header, mut offset) = application_header(fragment, fragment.len())?;
 
     let with_data = function_carries_object_data(header.function_code);
     let mut objects = Vec::with_capacity(bounded_capacity(8, fragment.len() - offset, 3));

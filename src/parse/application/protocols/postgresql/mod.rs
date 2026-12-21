@@ -20,6 +20,10 @@ use crate::{
 
 mod detection;
 pub(crate) use detection::{is_likely_postgresql_payload, is_plausible_postgresql_payload};
+#[cfg(test)]
+pub(crate) use detection::{
+    is_likely_postgresql_payload_by_decoding, is_plausible_postgresql_payload_by_decoding,
+};
 
 // Partagées avec les checks (`validate_startup_code`) : visibilité crate.
 pub(crate) const POSTGRESQL_PROTOCOL_VERSION_3_0: u32 = 196_608;
@@ -210,37 +214,77 @@ impl<'a> TryFrom<&'a [u8]> for PostgreSqlPacket<'a> {
     type Error = PostgreSqlError;
 
     fn try_from(value: &'a [u8]) -> Result<Self, Self::Error> {
-        validate_packet_not_empty(value)?;
+        let mut messages = Vec::new();
+        walk_packet(value, &mut messages)?;
+        Ok(PostgreSqlPacket { messages })
+    }
+}
 
-        // Reponse d'un octet a SSLRequest (S accepte, N refuse) : sans
-        // en-tete, elle n'est reconnaissable que par le port — la sonde
-        // aveugle ne l'accepte pas, la regle du port 5432 oui (#98).
-        if let [answer @ (b'S' | b'N')] = value {
-            return Ok(PostgreSqlPacket {
-                messages: vec![PostgreSqlMessage {
-                    message_type: PostgreSqlMessageType::SslResponse,
-                    length: 1,
-                    payload: value,
-                    body: PostgreSqlMessageBody::SslResponse {
-                        accepted: *answer == b'S',
-                    },
-                }],
-            });
-        }
+/// Ce qui recoit les messages d'un segment, dans l'ordre : le decodeur les
+/// garde dans son `Vec`, les sondes n'en gardent que leur verdict.
+pub(super) trait MessageSink<'a> {
+    fn message(&mut self, message: PostgreSqlMessage<'a>);
+    /// La lecture au format type a echoue apres avoir rendu des messages :
+    /// ils ne comptent plus, le segment est relu au format sans type.
+    fn restart(&mut self);
+}
 
-        // Écart assumé au modèle linéaire : le protocole impose deux formats
-        // de trame (messages typés vs startup sans octet de type). On tente
-        // d'abord le format typé puis, en cas d'échec, le format startup, en
-        // remontant l'erreur typée d'origine si les deux échouent.
-        match parse_typed_messages(value) {
-            Ok(packet) => Ok(packet),
-            Err(typed_error) => parse_untyped_message(value).or(Err(typed_error)),
+impl<'a> MessageSink<'a> for Vec<PostgreSqlMessage<'a>> {
+    fn message(&mut self, message: PostgreSqlMessage<'a>) {
+        self.push(message);
+    }
+
+    fn restart(&mut self) {
+        self.clear();
+    }
+}
+
+/// Le parcours d'un segment PostgreSQL, commun au decodeur et aux sondes :
+/// memes controles, dans le meme ordre.
+pub(super) fn walk_packet<'a>(
+    value: &'a [u8],
+    sink: &mut impl MessageSink<'a>,
+) -> Result<(), PostgreSqlError> {
+    validate_packet_not_empty(value)?;
+
+    // Reponse d'un octet a SSLRequest (S accepte, N refuse) : sans
+    // en-tete, elle n'est reconnaissable que par le port — la sonde
+    // aveugle ne l'accepte pas, la regle du port 5432 oui (#98).
+    if let [answer @ (b'S' | b'N')] = value {
+        sink.message(PostgreSqlMessage {
+            message_type: PostgreSqlMessageType::SslResponse,
+            length: 1,
+            payload: value,
+            body: PostgreSqlMessageBody::SslResponse {
+                accepted: *answer == b'S',
+            },
+        });
+        return Ok(());
+    }
+
+    // Écart assumé au modèle linéaire : le protocole impose deux formats
+    // de trame (messages typés vs startup sans octet de type). On tente
+    // d'abord le format typé puis, en cas d'échec, le format startup, en
+    // remontant l'erreur typée d'origine si les deux échouent.
+    match parse_typed_messages(value, sink) {
+        Ok(()) => Ok(()),
+        Err(typed_error) => {
+            sink.restart();
+            match parse_untyped_message(value) {
+                Ok(message) => {
+                    sink.message(message);
+                    Ok(())
+                }
+                Err(_) => Err(typed_error),
+            }
         }
     }
 }
 
-fn parse_typed_messages(payload: &[u8]) -> Result<PostgreSqlPacket<'_>, PostgreSqlError> {
-    let mut messages = Vec::new();
+fn parse_typed_messages<'a>(
+    payload: &'a [u8],
+    sink: &mut impl MessageSink<'a>,
+) -> Result<(), PostgreSqlError> {
     let mut offset = 0usize;
 
     while offset < payload.len() {
@@ -256,7 +300,7 @@ fn parse_typed_messages(payload: &[u8]) -> Result<PostgreSqlPacket<'_>, PostgreS
         let body = &remaining[POSTGRESQL_TYPED_HEADER_LEN..consumed];
         let parsed_body = parse_typed_body(message_type, body)?;
 
-        messages.push(PostgreSqlMessage {
+        sink.message(PostgreSqlMessage {
             message_type,
             length,
             payload: body,
@@ -266,10 +310,10 @@ fn parse_typed_messages(payload: &[u8]) -> Result<PostgreSqlPacket<'_>, PostgreS
         offset += consumed;
     }
 
-    Ok(PostgreSqlPacket { messages })
+    Ok(())
 }
 
-fn parse_untyped_message(payload: &[u8]) -> Result<PostgreSqlPacket<'_>, PostgreSqlError> {
+fn parse_untyped_message(payload: &[u8]) -> Result<PostgreSqlMessage<'_>, PostgreSqlError> {
     let (length, code, consumed) = extract_untyped_frame(payload)?;
     let body = &payload[POSTGRESQL_UNTYPED_HEADER_LEN..consumed];
 
@@ -311,13 +355,11 @@ fn parse_untyped_message(payload: &[u8]) -> Result<PostgreSqlPacket<'_>, Postgre
         }
     };
 
-    Ok(PostgreSqlPacket {
-        messages: vec![PostgreSqlMessage {
-            message_type,
-            length,
-            payload: body,
-            body: parsed_body,
-        }],
+    Ok(PostgreSqlMessage {
+        message_type,
+        length,
+        payload: body,
+        body: parsed_body,
     })
 }
 

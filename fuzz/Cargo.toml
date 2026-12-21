@@ -170,6 +170,20 @@ doc = false
 bench = false
 
 [[bin]]
+name = "parse_eapol"
+path = "fuzz_targets/parse_eapol.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse_mop"
+path = "fuzz_targets/parse_mop.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "parse_valmet_dna"
 path = "fuzz_targets/parse_valmet_dna.rs"
 test = false

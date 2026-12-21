@@ -14,7 +14,7 @@ use crate::parse::application::protocols::ams::AmsPacket;
 use crate::parse::application::protocols::asterix::AsterixPacket;
 use crate::parse::application::protocols::bacnet::BacnetPacket;
 use crate::parse::application::protocols::bitcoin::BitcoinPacket;
-use crate::parse::application::protocols::cotp::cotp_from_tpkt;
+use crate::parse::application::protocols::cotp::is_tpkt_match;
 use crate::parse::application::protocols::dcerpc::DceRpcPdu;
 use crate::parse::application::protocols::dhcp::DhcpPacket;
 use crate::parse::application::protocols::dhcpv6::Dhcpv6Packet;
@@ -303,22 +303,22 @@ pub(super) fn probe_body(probe: ProbeId, payload: &[u8]) -> bool {
     let text = &payload[..payload.len().min(PROBE_CAP)];
     match probe {
         // Le message doit paver exactement le datagramme ou le segment.
-        ProbeId::Snmp => SnmpPacket::try_from(payload).is_ok(),
+        ProbeId::Snmp => SnmpPacket::is_match(payload),
         ProbeId::Dhcpv6 => Dhcpv6Packet::try_from(payload).is_ok(),
         // TPKT : la longueur declaree doit tenir dans le segment.
-        ProbeId::S7Comm => S7CommPacket::try_from(payload).is_ok(),
-        ProbeId::CotpTpkt => cotp_from_tpkt(payload).is_some(),
+        ProbeId::S7Comm => S7CommPacket::is_tcp_match(payload),
+        ProbeId::CotpTpkt => is_tpkt_match(payload),
         // Protocoles texte : tout le prefixe est valide en UTF-8, et l'oracle
         // du fuzz recopie le plafond.
         ProbeId::Ftp => FtpMessage::try_from(text).is_ok(),
         ProbeId::Smtp => SmtpMessage::try_from(text).is_ok(),
         ProbeId::Nntp => NntpMessage::try_from(text).is_ok(),
         // Les sections doivent consommer exactement le datagramme.
-        ProbeId::Mdns => DnsPacket::try_from_mdns(payload).is_ok(),
-        ProbeId::Llmnr => DnsPacket::try_from_llmnr(payload).is_ok(),
+        ProbeId::Mdns => DnsPacket::is_mdns_match(payload),
+        ProbeId::Llmnr => DnsPacket::is_llmnr_match(payload),
         // Tout le payload est valide en UTF-8.
         ProbeId::Ssdp => SsdpPacket::try_from(payload).is_ok(),
-        ProbeId::Nbns => NbnsPacket::try_from(payload).is_ok(),
+        ProbeId::Nbns => NbnsPacket::is_match(payload),
         // La longueur declaree doit tenir dans le segment.
         ProbeId::Nbss => NbssPacket::try_from(payload).is_ok(),
         ProbeId::OpenVpnUdp => OpenVpnPacket::try_from(payload).is_ok(),
@@ -380,8 +380,8 @@ pub(super) fn probe_body(probe: ProbeId, payload: &[u8]) -> bool {
         ProbeId::PostgresqlPort => is_plausible_postgresql_payload(payload),
         // Les sections doivent consommer exactement le datagramme ; sur TCP,
         // la longueur prefixee doit tenir dans le segment.
-        ProbeId::Dns => DnsPacket::try_from(payload).is_ok(),
-        ProbeId::DnsTcp => DnsPacket::try_from_tcp(payload).is_ok(),
+        ProbeId::Dns => DnsPacket::is_udp_match(payload),
+        ProbeId::DnsTcp => DnsPacket::is_tcp_match(payload),
         // Un record TLS 1.2 va jusqu'a 18 437 octets, au-dela de PROBE_CAP.
         ProbeId::Tls => TlsPacket::try_from(payload).is_ok(),
         // La banniere en tete du segment, avant HTTP ; apres des lignes de
@@ -407,7 +407,7 @@ pub(super) fn probe_body(probe: ProbeId, payload: &[u8]) -> bool {
         ProbeId::Srvloc => SrvlocPacket::try_from(payload).is_ok(),
         // Les MBAP doivent paver le segment, tous en UMAS (#295).
         ProbeId::Umas => UmasPacket::is_tcp_match(payload),
-        ProbeId::ModbusTcp => ModbusTcpPacket::try_from(payload).is_ok(),
+        ProbeId::ModbusTcp => ModbusTcpPacket::is_tcp_match(payload),
         // Garde a cout constant : le decodeur lit d'abord le MBAP de tete et
         // refuse un identifiant de protocole non nul (octets 2 et 3). Sans
         // elle, tout segment TCP non reconnu payait l'entree du decodeur, son
@@ -432,23 +432,23 @@ pub(super) fn probe_body(probe: ProbeId, payload: &[u8]) -> bool {
         // La sonde aveugle exige que les PDU pavent exactement le datagramme.
         // Sur le port 3000 ou un port declare, la longueur declaree peut etre
         // fausse (#123) : lecture tolerante.
-        ProbeId::Dis => DisPacket::try_from(payload).is_ok(),
-        ProbeId::DisLenient => DisPacket::try_from_lenient(payload).is_ok(),
+        ProbeId::Dis => DisPacket::is_strict_match(payload),
+        ProbeId::DisLenient => DisPacket::is_lenient_match(payload),
         // Les trames de liaison, chacune verifiee par ses CRC, doivent paver
         // tout le segment ou datagramme.
-        ProbeId::Dnp3 => Dnp3Packet::try_from(payload).is_ok(),
+        ProbeId::Dnp3 => Dnp3Packet::is_match(payload),
         // La longueur declaree couvre tout le datagramme.
-        ProbeId::Radius => RadiusPacket::try_from(payload).is_ok(),
+        ProbeId::Radius => RadiusPacket::is_match(payload),
         // La longueur BVLC couvre tout le datagramme.
         ProbeId::Bacnet => BacnetPacket::try_from(payload).is_ok(),
         // TPKT, COTP X.224 et une connexion ou un PDU MCS lisibles ; un TPKT
         // peut deborder du segment.
-        ProbeId::Rdp => RdpPacket::try_from(payload).is_ok(),
+        ProbeId::Rdp => RdpPacket::is_match(payload),
         // Un APDU peut deborder du segment.
-        ProbeId::Iec104 => Iec104Packet::try_from(payload).is_ok(),
+        ProbeId::Iec104 => Iec104Packet::is_match(payload),
         // La longueur de l'en-tete IKE couvre tout le message. Nu (UDP 500) ou
         // derriere le marqueur non-ESP (UDP 4500).
-        ProbeId::Ike => IkePacket::from_udp(payload).is_ok(),
+        ProbeId::Ike => IkePacket::is_udp_match(payload),
         ProbeId::EspNatT => matches!(
             UdpEncapsulation::classify(payload),
             Ok(UdpEncapsulation::Esp(esp)) if EspPacket::try_from(esp).is_ok()

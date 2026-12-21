@@ -6,10 +6,12 @@
 use arp::ArpError;
 use thiserror::Error;
 pub mod arp;
+pub mod eapol;
 pub mod goose;
 pub mod ipv4;
 pub mod ipv6;
 pub mod lldp;
+pub mod mop;
 pub mod profinet;
 /// Errors that can occur when parsing or processing internet layer protocols
 #[derive(Debug, Error, Clone, PartialEq, Eq, Hash)]
@@ -62,4 +64,12 @@ pub enum InternetError {
     /// Error related to LLDP parsing on EtherType 0x88CC
     #[error("LLDP error: {0}")]
     LldpError(#[from] lldp::LldpParseError),
+
+    /// Error related to EAPOL parsing on EtherType 0x888E
+    #[error("EAPOL error: {0}")]
+    EapolError(#[from] eapol::EapolParseError),
+
+    /// Error related to DEC MOP parsing on EtherTypes 0x6001 and 0x6002
+    #[error("MOP error: {0}")]
+    MopError(#[from] mop::MopParseError),
 }

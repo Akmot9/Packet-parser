@@ -13,8 +13,10 @@ use crate::errors::application::ptp::PtpPacketParseError;
 use crate::errors::internet::InternetError;
 use crate::parse::application::protocols::ptp::PtpPacket;
 use crate::parse::data_link::ethertype::Ethertype;
+use crate::parse::internet::protocols::eapol::EapolFrame;
 use crate::parse::internet::protocols::goose::GoosePacket;
 use crate::parse::internet::protocols::lldp::LldpPacket;
+use crate::parse::internet::protocols::mop::MopMessage;
 use crate::parse::internet::protocols::profinet;
 use crate::parse::transport::protocols::TransportProtocol;
 use protocols::arp::ArpPacket;
@@ -44,6 +46,11 @@ pub enum InternetDetails<'a> {
     Goose(GoosePacket<'a>),
     /// LLDP, IEEE 802.1AB, directly over Ethernet (EtherType `0x88CC`).
     Lldp(LldpPacket<'a>),
+    /// EAPOL, IEEE 802.1X, directly over Ethernet (EtherType `0x888E`).
+    Eapol(EapolFrame<'a>),
+    /// DEC MOP, DECnet Phase IV maintenance operations, directly over
+    /// Ethernet (EtherTypes `0x6001` Dump/Load and `0x6002` Remote Console).
+    Mop(MopMessage<'a>),
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -153,6 +160,15 @@ impl<'a> Internet<'a> {
             },
             NetworkProtocol::Goose => Ok(Self::from_goose(GoosePacket::try_from(payload)?)),
             NetworkProtocol::Lldp => Ok(Self::from_lldp(LldpPacket::try_from(payload)?)),
+            NetworkProtocol::Eapol => Ok(Self::from_eapol(EapolFrame::try_from(payload)?)),
+            NetworkProtocol::MopDumpLoad => Ok(Self::from_mop(
+                "MOP Dump/Load",
+                MopMessage::try_from(payload)?,
+            )),
+            NetworkProtocol::MopRemoteConsole => Ok(Self::from_mop(
+                "MOP Remote Console",
+                MopMessage::try_from(payload)?,
+            )),
             NetworkProtocol::Other(_) => Err(InternetError::UnsupportedProtocol),
         }
     }
@@ -266,6 +282,39 @@ impl<'a> Internet<'a> {
         }
     }
 
+    /// EAPOL voyage directement sur Ethernet, sans IP ni transport : la
+    /// trame decodee est gardee dans `details`, comme LLDP.
+    fn from_eapol(eapol_frame: EapolFrame<'a>) -> Self {
+        Internet {
+            source: None,
+            source_type: None,
+            destination: None,
+            destination_type: None,
+            protocol_name: "EAPOL",
+            payload_protocol: None,
+            payload: &[],
+            details: Some(InternetDetails::Eapol(eapol_frame)),
+        }
+    }
+
+    /// DEC MOP voyage directement sur Ethernet, sans IP ni transport : le
+    /// message decode est garde dans `details`, comme EAPOL. Les codes de
+    /// message sortent d'un seul espace (specification MOP 3.0.0, §5) : le
+    /// decodeur est le meme sous les deux EtherTypes, seul le nom de la
+    /// couche dit lequel portait la trame.
+    fn from_mop(protocol_name: &'static str, mop_message: MopMessage<'a>) -> Self {
+        Internet {
+            source: None,
+            source_type: None,
+            destination: None,
+            destination_type: None,
+            protocol_name,
+            payload_protocol: None,
+            payload: &[],
+            details: Some(InternetDetails::Mop(mop_message)),
+        }
+    }
+
     fn profinet() -> Self {
         Internet {
             source: None,
@@ -286,7 +335,9 @@ impl<'a> TryFrom<&'a [u8]> for Internet<'a> {
     /// Probes ARP, IPv4, IPv6, Profinet, GOOSE then LLDP in order, without
     /// knowing the EtherType. Prefer [`Internet::try_from_parts`] when the data-link
     /// layer is available: probing cannot distinguish a corrupt packet from
-    /// an unsupported protocol.
+    /// an unsupported protocol. EAPOL is never probed: its four-byte header
+    /// proves nothing without the EtherType. Neither is DEC MOP: a length
+    /// and a code byte prove nothing either.
     fn try_from(packet: &'a [u8]) -> Result<Self, Self::Error> {
         if packet.is_empty() {
             return Err(InternetError::EmptyPacket);
@@ -480,6 +531,85 @@ mod tests {
             Err(InternetError::LldpError(
                 crate::errors::internet::lldp::LldpParseError::TlvOverflow { tlv_type: 2, .. }
             ))
+        ));
+    }
+    /// Reponse d'identite EAP reelle
+    /// (`eapol/wireshark_15982_eap-tls-frag.pcap` trame 2), apres l'EtherType.
+    const EAPOL_RESPONSE_IDENTITY: &str = "0100000d0267000d017465737475736572";
+
+    #[test]
+    fn eapol_on_ethertype_0x888e_keeps_the_decoded_frame_and_is_not_probed_blindly() {
+        use crate::errors::internet::eapol::EapolParseError;
+        use crate::parse::internet::protocols::eapol::EapolPacketType;
+
+        let payload = hex::decode(EAPOL_RESPONSE_IDENTITY).unwrap();
+        let internet =
+            Internet::try_from_network_parts(NetworkProtocol::Eapol, &payload).expect("EAPOL");
+        assert_eq!(internet.protocol_name, "EAPOL");
+        assert!(internet.source.is_none() && internet.payload_protocol.is_none());
+        let Some(InternetDetails::Eapol(frame)) = &internet.details else {
+            panic!("details EAPOL attendus");
+        };
+        assert_eq!(
+            (frame.version, frame.packet_type, frame.body_length),
+            (1, EapolPacketType::EapPacket, 13)
+        );
+        // Sans EtherType, quatre octets d'en-tete ne prouvent rien : EAPOL
+        // n'est pas sonde a l'aveugle.
+        assert!(matches!(
+            Internet::try_from(payload.as_slice()),
+            Err(InternetError::UnsupportedProtocol)
+        ));
+        // Coupe dans le corps : corrompu, pas inconnu.
+        assert!(matches!(
+            Internet::try_from_network_parts(NetworkProtocol::Eapol, &payload[..10]),
+            Err(InternetError::EapolError(EapolParseError::BodyOverflow {
+                declared: 13,
+                available: 6
+            }))
+        ));
+    }
+    /// System ID reel (`The-Ultimate-PCAP.pcapng` trame 23603), apres
+    /// l'EtherType `0x6002`, sans les quatre octets de fin de trame.
+    const MOP_SYSTEM_ID: &str = concat!(
+        "3d00070000000100030300000200022100030006000000000000",
+        "0400023c00050002d8050600020001070006001e7a793f10",
+        "6400017990010101910102ee05",
+    );
+
+    #[test]
+    fn mop_on_ethertypes_0x6001_and_0x6002_keeps_the_decoded_message_and_is_not_probed_blindly() {
+        use crate::errors::internet::mop::MopParseError;
+        use crate::parse::internet::protocols::mop::MopCode;
+
+        let payload = hex::decode(MOP_SYSTEM_ID).unwrap();
+        // Un seul espace de codes : le meme message sous les deux
+        // EtherTypes, seul le nom de la couche change.
+        for (protocol, name) in [
+            (NetworkProtocol::MopDumpLoad, "MOP Dump/Load"),
+            (NetworkProtocol::MopRemoteConsole, "MOP Remote Console"),
+        ] {
+            let internet = Internet::try_from_network_parts(protocol, &payload).expect("MOP");
+            assert_eq!(internet.protocol_name, name);
+            assert!(internet.source.is_none() && internet.payload_protocol.is_none());
+            let Some(InternetDetails::Mop(message)) = &internet.details else {
+                panic!("details MOP attendus");
+            };
+            assert_eq!((message.data_length, message.code), (61, MopCode::SystemId));
+            // Coupe dans le message : corrompu, pas inconnu.
+            assert!(matches!(
+                Internet::try_from_network_parts(protocol, &payload[..10]),
+                Err(InternetError::MopError(MopParseError::LengthOverflow {
+                    declared: 61,
+                    available: 8
+                }))
+            ));
+        }
+        // Sans EtherType, une longueur et un code ne prouvent rien : MOP
+        // n'est pas sonde a l'aveugle.
+        assert!(matches!(
+            Internet::try_from(payload.as_slice()),
+            Err(InternetError::UnsupportedProtocol)
         ));
     }
     use crate::parse::transport::protocols::TransportProtocol;

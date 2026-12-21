@@ -3262,3 +3262,732 @@ fn first_byte_sets_cover_what_the_decoder_checks_accept() {
         });
     }
 }
+
+/// #405 : sept sondes ne construisent plus le paquet. Chacune partage son
+/// parcours avec le decodeur public, et doit en rendre la decision pour
+/// tout payload : ceux du corpus, leurs troncatures, leurs alterations d'un
+/// octet et leurs repetitions. Les sondes Modbus aveugle et UMAS, plus
+/// strictes que leur decodeur, sont comparees a leur ecriture d'avant #405.
+#[test]
+fn allocation_free_probes_agree_with_their_decoders() {
+    use crate::parse::application::protocols::dis::DisPacket;
+    use crate::parse::application::protocols::modbus_tcp::ModbusTcpPacket;
+    use crate::parse::application::protocols::radius::RadiusPacket;
+    use crate::parse::application::protocols::rdp::RdpPacket;
+    use crate::parse::application::protocols::umas::UmasPacket;
+
+    type Decision = fn(&[u8]) -> bool;
+    let pairs: [(&str, Decision, Decision); 7] = [
+        ("DIS strict", DisPacket::is_strict_match, |payload| {
+            DisPacket::try_from(payload).is_ok()
+        }),
+        ("DIS tolerant", DisPacket::is_lenient_match, |payload| {
+            DisPacket::try_from_lenient(payload).is_ok()
+        }),
+        ("RADIUS", RadiusPacket::is_match, |payload| {
+            RadiusPacket::try_from(payload).is_ok()
+        }),
+        ("RDP", RdpPacket::is_match, |payload| {
+            RdpPacket::try_from(payload).is_ok()
+        }),
+        ("Modbus/TCP", ModbusTcpPacket::is_tcp_match, |payload| {
+            ModbusTcpPacket::try_from(payload).is_ok()
+        }),
+        (
+            "Modbus/TCP aveugle",
+            ModbusTcpPacket::is_blind_tcp_match,
+            ModbusTcpPacket::is_blind_tcp_match_by_decoding,
+        ),
+        (
+            "UMAS",
+            UmasPacket::is_tcp_match,
+            UmasPacket::is_tcp_match_by_decoding,
+        ),
+    ];
+    // Par sonde : payloads acceptes et refuses.
+    let mut seen = [(0_usize, 0_usize); 7];
+    let mut check = |payload: &[u8]| -> bool {
+        let mut any = false;
+        for (index, (name, probe, decoder)) in pairs.iter().enumerate() {
+            let decoded = decoder(payload);
+            assert_eq!(probe(payload), decoded, "{name} : {payload:02x?}");
+            if decoded {
+                seen[index].0 += 1;
+                any = true;
+            } else {
+                seen[index].1 += 1;
+            }
+        }
+        any
+    };
+
+    check(&[]);
+    let corpus = corpus_payloads(96);
+    for (index, payload) in corpus.iter().enumerate() {
+        // Les variantes de tout payload qu'une des sondes accepte, et d'un
+        // autre sur vingt-neuf.
+        if !check(payload) && index % 29 != 0 {
+            continue;
+        }
+        let step = payload.len().div_ceil(48).max(1);
+        let mut mutated = payload.clone();
+        for position in (0..payload.len()).step_by(step) {
+            check(&payload[..position]);
+            let original = payload[position];
+            for value in [
+                original ^ 0x01,
+                original ^ 0x80,
+                0x00,
+                0xff,
+                original.wrapping_add(1),
+            ] {
+                mutated[position] = value;
+                check(&mutated);
+            }
+            mutated[position] = original;
+        }
+        // Un octet de plus, puis le payload deux fois de suite.
+        mutated.push(0);
+        check(&mutated);
+        mutated.pop();
+        mutated.extend_from_slice(payload);
+        check(&mutated);
+    }
+    if corpus.is_empty() {
+        return;
+    }
+    // Le corpus est bien celui du depot, et chaque sonde a rendu ses deux
+    // decisions (la moins exercee, Modbus aveugle, accepte 5 000 payloads).
+    for ((name, ..), (accepted, refused)) in pairs.iter().zip(seen) {
+        assert!(accepted > 4_000, "{name} : {accepted} payloads acceptes");
+        assert!(refused > 100_000, "{name} : {refused} payloads refuses");
+    }
+}
+
+/// #404 : la sonde S7Comm ne construit plus le paquet. Elle partage son
+/// parcours avec `S7CommPacket::try_from` et doit en rendre la decision
+/// pour tout payload : ceux du corpus (dont les captures de
+/// `protocols/s7comm/`), leurs troncatures, leurs alterations d'un octet et
+/// leurs repetitions.
+#[test]
+fn s7comm_probe_agrees_with_its_decoder() {
+    use crate::parse::application::protocols::s7comm::S7CommPacket;
+
+    let (mut accepted, mut refused) = (0_usize, 0_usize);
+    let mut check = |payload: &[u8]| -> bool {
+        let decoded = S7CommPacket::try_from(payload).is_ok();
+        assert_eq!(
+            S7CommPacket::is_tcp_match(payload),
+            decoded,
+            "{payload:02x?}"
+        );
+        if decoded {
+            accepted += 1;
+        } else {
+            refused += 1;
+        }
+        decoded
+    };
+
+    check(&[]);
+    let corpus = corpus_payloads(400);
+    let mut frames = 0_usize;
+    for (index, payload) in corpus.iter().enumerate() {
+        // Les variantes de tout payload S7Comm, et d'un autre sur trente et
+        // un. Chaque octet des 40 premiers, ou vivent TPKT, COTP, l'en-tete
+        // S7 et le debut des parametres ; au-dela, des positions espacees.
+        let decoded = check(payload);
+        frames += usize::from(decoded);
+        if !decoded && index % 31 != 0 {
+            continue;
+        }
+        let step = payload.len().div_ceil(64).max(1);
+        let mut mutated = payload.clone();
+        let positions = (0..payload.len().min(40)).chain((40..payload.len()).step_by(step));
+        for position in positions {
+            check(&payload[..position]);
+            let original = payload[position];
+            for value in [
+                original ^ 0x01,
+                original ^ 0x80,
+                0x00,
+                0xff,
+                original.wrapping_add(1),
+                original.wrapping_sub(1),
+            ] {
+                mutated[position] = value;
+                check(&mutated);
+            }
+            mutated[position] = original;
+        }
+        // Un octet de plus, puis le payload deux fois de suite.
+        mutated.push(0);
+        check(&mutated);
+        mutated.pop();
+        mutated.extend_from_slice(payload);
+        check(&mutated);
+    }
+    if corpus.is_empty() {
+        return;
+    }
+    // Le corpus est bien celui du depot, et les variantes exercent les deux
+    // decisions.
+    assert!(frames > 500, "{frames} trames S7Comm");
+    assert!(accepted > 50_000, "{accepted} payloads acceptes");
+    assert!(refused > 200_000, "{refused} payloads refuses");
+}
+
+/// #403 : les cinq sondes DNS ne construisent plus le message. Elles
+/// valident les sections par les controles du decodeur, dans le meme ordre,
+/// et doivent en rendre la decision pour tout payload : ceux du corpus,
+/// leurs troncatures, leurs alterations d'un octet (dont les marques de
+/// pointeur de compression), leurs repetitions, et les memes derriere un
+/// prefixe de longueur TCP. La sonde aveugle, plus stricte que son
+/// decodeur, est comparee a son ecriture d'avant #403.
+#[test]
+fn dns_probes_agree_with_their_decoders() {
+    use crate::parse::application::protocols::dns::DnsPacket;
+
+    type Decision = fn(&[u8]) -> bool;
+    let pairs: [(&str, Decision, Decision); 5] = [
+        ("DNS UDP", DnsPacket::is_udp_match, |payload| {
+            DnsPacket::try_from(payload).is_ok()
+        }),
+        ("DNS TCP", DnsPacket::is_tcp_match, |payload| {
+            DnsPacket::try_from_tcp(payload).is_ok()
+        }),
+        ("mDNS", DnsPacket::is_mdns_match, |payload| {
+            DnsPacket::try_from_mdns(payload).is_ok()
+        }),
+        ("LLMNR", DnsPacket::is_llmnr_match, |payload| {
+            DnsPacket::try_from_llmnr(payload).is_ok()
+        }),
+        (
+            "DNS aveugle",
+            DnsPacket::is_blind_udp_match,
+            DnsPacket::is_blind_udp_match_by_decoding,
+        ),
+    ];
+    // Par sonde : payloads acceptes et refuses.
+    let mut seen = [(0_usize, 0_usize); 5];
+    let mut check = |payload: &[u8]| -> bool {
+        let mut any = false;
+        for (index, (name, probe, decoder)) in pairs.iter().enumerate() {
+            let decoded = decoder(payload);
+            assert_eq!(probe(payload), decoded, "{name} : {payload:02x?}");
+            if decoded {
+                seen[index].0 += 1;
+                any = true;
+            } else {
+                seen[index].1 += 1;
+            }
+        }
+        any
+    };
+
+    check(&[]);
+    let corpus = corpus_payloads(96);
+    for (index, payload) in corpus.iter().enumerate() {
+        // Le meme message derriere le prefixe de longueur de TCP.
+        let mut framed = u16::try_from(payload.len())
+            .unwrap_or(u16::MAX)
+            .to_be_bytes()
+            .to_vec();
+        framed.extend_from_slice(payload);
+        // Les variantes de tout payload qu'une des sondes accepte, et d'un
+        // autre sur vingt-trois.
+        if !(check(payload) | check(&framed)) && index % 23 != 0 {
+            continue;
+        }
+        for bytes in [payload, &framed] {
+            // Chaque octet des 96 premiers (en-tete, question, premiers
+            // enregistrements), puis des positions espacees.
+            let step = bytes.len().div_ceil(48).max(1);
+            let positions = (0..bytes.len().min(96)).chain((96..bytes.len()).step_by(step));
+            let mut mutated = bytes.clone();
+            for position in positions {
+                check(&bytes[..position]);
+                let original = bytes[position];
+                for value in [
+                    original ^ 0x01,
+                    original ^ 0x80,
+                    0x00,
+                    0xff,
+                    original.wrapping_add(1),
+                    // Un pointeur de compression, vers l'en-tete puis vers
+                    // lui-meme ou plus loin.
+                    0xc0,
+                    0x0c,
+                ] {
+                    mutated[position] = value;
+                    check(&mutated);
+                }
+                mutated[position] = original;
+            }
+            // Un octet de plus, puis le payload deux fois de suite.
+            mutated.push(0);
+            check(&mutated);
+            mutated.pop();
+            mutated.extend_from_slice(bytes);
+            check(&mutated);
+        }
+    }
+    if corpus.is_empty() {
+        return;
+    }
+    // Le corpus est bien celui du depot, et chaque sonde a rendu ses deux
+    // decisions (la moins exercee, la sonde aveugle, accepte 72 999
+    // payloads).
+    for ((name, ..), (accepted, refused)) in pairs.iter().zip(seen) {
+        assert!(accepted > 50_000, "{name} : {accepted} payloads acceptes");
+        assert!(refused > 500_000, "{name} : {refused} payloads refuses");
+    }
+}
+
+/// #405, suite : les sondes IKE, NBNS et RTPS ne construisent plus le
+/// paquet. Chacune partage son parcours avec le decodeur public et doit en
+/// rendre la decision pour tout payload : ceux du corpus, nus et derriere
+/// le marqueur non-ESP d'UDP 4500, leurs troncatures, leurs alterations
+/// d'un octet et leurs repetitions.
+#[test]
+fn ike_nbns_rtps_probes_agree_with_their_decoders() {
+    use crate::parse::application::protocols::ike::IkePacket;
+    use crate::parse::application::protocols::netbios::NbnsPacket;
+    use crate::parse::application::protocols::rtps::RtpsPacket;
+
+    type Decision = fn(&[u8]) -> bool;
+    let pairs: [(&str, Decision, Decision); 3] = [
+        (
+            "IKE",
+            |payload| IkePacket::is_udp_match(payload),
+            |payload| IkePacket::from_udp(payload).is_ok(),
+        ),
+        ("NBNS", NbnsPacket::is_match, |payload| {
+            NbnsPacket::try_from(payload).is_ok()
+        }),
+        (
+            "RTPS",
+            |payload| RtpsPacket::is_datagram_match(payload),
+            |payload| {
+                !payload.is_empty() && RtpsPacket::messages(payload).all(|message| message.is_ok())
+            },
+        ),
+    ];
+    // Par sonde : payloads acceptes et refuses.
+    let mut seen = [(0_usize, 0_usize); 3];
+    let mut check = |payload: &[u8]| -> bool {
+        let mut any = false;
+        for (index, (name, probe, decoder)) in pairs.iter().enumerate() {
+            let decoded = decoder(payload);
+            assert_eq!(probe(payload), decoded, "{name} : {payload:02x?}");
+            if decoded {
+                seen[index].0 += 1;
+                any = true;
+            } else {
+                seen[index].1 += 1;
+            }
+        }
+        any
+    };
+
+    check(&[]);
+    check(&[0; 4]);
+    let corpus = corpus_payloads(96);
+    for (index, payload) in corpus.iter().enumerate() {
+        // Les variantes de tout payload qu'une des sondes accepte, et d'un
+        // autre sur vingt-neuf.
+        if !check(payload) && index % 29 != 0 {
+            continue;
+        }
+        // Derriere le marqueur non-ESP (RFC 3948 §2.2), que seul IKE lit.
+        let mut marked = vec![0_u8; 4];
+        marked.extend_from_slice(payload);
+        check(&marked);
+        check(&marked[..marked.len() - 1]);
+
+        let step = payload.len().div_ceil(48).max(1);
+        let mut mutated = payload.clone();
+        for position in (0..payload.len()).step_by(step) {
+            check(&payload[..position]);
+            let original = payload[position];
+            for value in [
+                original ^ 0x01,
+                original ^ 0x80,
+                0x00,
+                0xff,
+                original.wrapping_add(1),
+            ] {
+                mutated[position] = value;
+                check(&mutated);
+            }
+            mutated[position] = original;
+        }
+        // Un octet de plus, puis le payload deux fois de suite.
+        mutated.push(0);
+        check(&mutated);
+        mutated.pop();
+        mutated.extend_from_slice(payload);
+        check(&mutated);
+    }
+    if corpus.is_empty() {
+        return;
+    }
+    // Le corpus est bien celui du depot, et chaque sonde a rendu ses deux
+    // decisions (la moins exercee, NBNS, accepte 4 772 payloads).
+    for ((name, ..), (accepted, refused)) in pairs.iter().zip(seen) {
+        assert!(accepted > 4_000, "{name} : {accepted} payloads acceptes");
+        assert!(refused > 100_000, "{name} : {refused} payloads refuses");
+    }
+}
+
+/// #405, suite : les sondes IEC 104 et SNMP ne gardent plus ce qu'elles
+/// valident. Chacune suit le parcours de son decodeur public, en mode
+/// « jeter », et doit en rendre la decision pour tout payload : ceux du
+/// corpus, leurs troncatures, leurs alterations d'un octet et leurs
+/// repetitions.
+#[test]
+fn iec104_snmp_probes_agree_with_their_decoders() {
+    use crate::parse::application::protocols::iec104::Iec104Packet;
+    use crate::parse::application::protocols::snmp::SnmpPacket;
+
+    type Decision = fn(&[u8]) -> bool;
+    let pairs: [(&str, Decision, Decision); 2] = [
+        ("IEC 104", Iec104Packet::is_match, |payload| {
+            Iec104Packet::try_from(payload).is_ok()
+        }),
+        ("SNMP", SnmpPacket::is_match, |payload| {
+            SnmpPacket::try_from(payload).is_ok()
+        }),
+    ];
+    // Par sonde : payloads acceptes et refuses.
+    let mut seen = [(0_usize, 0_usize); 2];
+    let mut check = |payload: &[u8]| -> bool {
+        let mut any = false;
+        for (index, (name, probe, decoder)) in pairs.iter().enumerate() {
+            let decoded = decoder(payload);
+            assert_eq!(probe(payload), decoded, "{name} : {payload:02x?}");
+            if decoded {
+                seen[index].0 += 1;
+                any = true;
+            } else {
+                seen[index].1 += 1;
+            }
+        }
+        any
+    };
+
+    check(&[]);
+    let corpus = corpus_payloads(96);
+    for (index, payload) in corpus.iter().enumerate() {
+        // Les variantes de tout payload qu'une des sondes accepte, et d'un
+        // autre sur vingt-neuf. Chaque octet des 48 premiers, ou vivent les
+        // APCI, l'en-tete d'ASDU et les premiers TLV de SNMP ; au-dela, des
+        // positions espacees.
+        if !check(payload) && index % 29 != 0 {
+            continue;
+        }
+        let step = payload.len().div_ceil(48).max(1);
+        let mut mutated = payload.clone();
+        let positions = (0..payload.len().min(48)).chain((48..payload.len()).step_by(step));
+        for position in positions {
+            check(&payload[..position]);
+            let original = payload[position];
+            for value in [
+                original ^ 0x01,
+                original ^ 0x80,
+                0x00,
+                0xff,
+                original.wrapping_add(1),
+                original.wrapping_sub(1),
+            ] {
+                mutated[position] = value;
+                check(&mutated);
+            }
+            mutated[position] = original;
+        }
+        // Un octet de plus, puis le payload deux fois de suite.
+        mutated.push(0);
+        check(&mutated);
+        mutated.pop();
+        mutated.extend_from_slice(payload);
+        check(&mutated);
+    }
+    if corpus.is_empty() {
+        return;
+    }
+    // Le corpus est bien celui du depot, et chaque sonde a rendu ses deux
+    // decisions (SNMP, que la moindre alteration d'un TLV refuse, accepte
+    // 1 608 payloads).
+    for ((name, ..), (accepted, refused)) in pairs.iter().zip(seen) {
+        assert!(accepted > 1_000, "{name} : {accepted} payloads acceptes");
+        assert!(refused > 100_000, "{name} : {refused} payloads refuses");
+    }
+}
+
+/// #405, suite : les deux sondes PostgreSQL ne construisent plus le paquet.
+/// Elles suivent le parcours du decodeur et n'en retiennent que leur
+/// verdict ; chacune doit rendre la decision de son ecriture d'avant, sur
+/// le paquet decode, pour tout payload : ceux du corpus, leurs troncatures,
+/// leurs alterations d'un octet et leurs repetitions.
+#[test]
+fn postgresql_probes_agree_with_their_decoder() {
+    use crate::parse::application::protocols::postgresql::{
+        is_likely_postgresql_payload, is_likely_postgresql_payload_by_decoding,
+        is_plausible_postgresql_payload, is_plausible_postgresql_payload_by_decoding,
+    };
+
+    type Decision = fn(&[u8]) -> bool;
+    let pairs: [(&str, Decision, Decision); 2] = [
+        (
+            "PostgreSQL aveugle",
+            is_likely_postgresql_payload,
+            is_likely_postgresql_payload_by_decoding,
+        ),
+        (
+            "PostgreSQL sur son port",
+            is_plausible_postgresql_payload,
+            is_plausible_postgresql_payload_by_decoding,
+        ),
+    ];
+    // Par sonde : payloads acceptes et refuses.
+    let mut seen = [(0_usize, 0_usize); 2];
+    let mut check = |payload: &[u8]| -> bool {
+        let mut any = false;
+        for (index, (name, probe, decoder)) in pairs.iter().enumerate() {
+            let decoded = decoder(payload);
+            assert_eq!(probe(payload), decoded, "{name} : {payload:02x?}");
+            if decoded {
+                seen[index].0 += 1;
+                any = true;
+            } else {
+                seen[index].1 += 1;
+            }
+        }
+        any
+    };
+
+    check(&[]);
+    // La reponse d'un octet a SSLRequest, et un octet qui n'en est pas une.
+    check(b"S");
+    check(b"N");
+    check(b"X");
+    let corpus = corpus_payloads(96);
+    for (index, payload) in corpus.iter().enumerate() {
+        // Les variantes de tout payload qu'une des sondes accepte, et d'un
+        // autre sur vingt-neuf. Chaque octet des 48 premiers, ou vivent le
+        // type, la longueur et le debut du premier message ; au-dela, des
+        // positions espacees.
+        if !check(payload) && index % 29 != 0 {
+            continue;
+        }
+        let step = payload.len().div_ceil(48).max(1);
+        let mut mutated = payload.clone();
+        let positions = (0..payload.len().min(48)).chain((48..payload.len()).step_by(step));
+        for position in positions {
+            check(&payload[..position]);
+            let original = payload[position];
+            for value in [
+                original ^ 0x01,
+                original ^ 0x80,
+                0x00,
+                0xff,
+                original.wrapping_add(1),
+                original.wrapping_sub(1),
+            ] {
+                mutated[position] = value;
+                check(&mutated);
+            }
+            mutated[position] = original;
+        }
+        // Un octet de plus, puis le payload deux fois de suite.
+        mutated.push(0);
+        check(&mutated);
+        mutated.pop();
+        mutated.extend_from_slice(payload);
+        check(&mutated);
+    }
+    if corpus.is_empty() {
+        return;
+    }
+    // Le corpus est bien celui du depot, et chaque sonde a rendu ses deux
+    // decisions.
+    for ((name, ..), (accepted, refused)) in pairs.iter().zip(seen) {
+        assert!(accepted > 15_000, "{name} : {accepted} payloads acceptes");
+        assert!(refused > 100_000, "{name} : {refused} payloads refuses");
+    }
+}
+
+/// #404, suite : la sonde COTP sous TPKT ne garde plus les parametres des
+/// en-tetes. Elle suit le decodage de `CotpHeader::from_bytes`, avec une
+/// empreinte a la place du `Vec`, et doit rendre la decision de
+/// `cotp_from_tpkt`, qui construit l'en-tete, pour tout payload : ceux du
+/// corpus, leurs troncatures, leurs alterations d'un octet et leurs
+/// repetitions.
+#[test]
+fn cotp_probe_agrees_with_its_decoder() {
+    use crate::parse::application::protocols::cotp::{cotp_from_tpkt, is_tpkt_match};
+
+    let (mut accepted, mut refused) = (0_usize, 0_usize);
+    let mut check = |payload: &[u8]| -> bool {
+        let decoded = cotp_from_tpkt(payload).is_some();
+        assert_eq!(is_tpkt_match(payload), decoded, "{payload:02x?}");
+        if decoded {
+            accepted += 1;
+        } else {
+            refused += 1;
+        }
+        decoded
+    };
+
+    check(&[]);
+    let corpus = corpus_payloads(400);
+    let mut frames = 0_usize;
+    for (index, payload) in corpus.iter().enumerate() {
+        // Les variantes de tout payload COTP, et d'un autre sur trente et
+        // un. Chaque octet des 48 premiers, ou vivent TPKT, l'en-tete COTP
+        // et les parametres d'un CR ou d'un CC, avec toutes les valeurs de
+        // l'octet sur les 12 premiers (longueur, type de TPDU, classe, codes
+        // de parametre) ; au-dela, des positions espacees.
+        let decoded = check(payload);
+        frames += usize::from(decoded);
+        if !decoded && index % 31 != 0 {
+            continue;
+        }
+        let step = payload.len().div_ceil(64).max(1);
+        let mut mutated = payload.clone();
+        let positions = (0..payload.len().min(48)).chain((48..payload.len()).step_by(step));
+        for position in positions {
+            check(&payload[..position]);
+            let original = payload[position];
+            if decoded && position < 12 {
+                for value in 0..=u8::MAX {
+                    mutated[position] = value;
+                    check(&mutated);
+                }
+            } else {
+                for value in [
+                    original ^ 0x01,
+                    original ^ 0x80,
+                    0x00,
+                    0xff,
+                    original.wrapping_add(1),
+                    original.wrapping_sub(1),
+                ] {
+                    mutated[position] = value;
+                    check(&mutated);
+                }
+            }
+            mutated[position] = original;
+        }
+        // Un octet de plus, puis le payload deux fois de suite.
+        mutated.push(0);
+        check(&mutated);
+        mutated.pop();
+        mutated.extend_from_slice(payload);
+        check(&mutated);
+    }
+    if corpus.is_empty() {
+        return;
+    }
+    // Le corpus est bien celui du depot, et les variantes exercent les deux
+    // decisions.
+    assert!(frames > 500, "{frames} trames COTP");
+    assert!(accepted > 500_000, "{accepted} payloads acceptes");
+    assert!(refused > 1_000_000, "{refused} payloads refuses");
+}
+
+/// #405, suite : la sonde DNP3 ne recopie plus les donnees utilisateur et
+/// ne garde plus les trames. Elle applique les controles du decodeur
+/// (en-tete de liaison, CRC de chaque bloc, en-tete applicatif) et doit en
+/// rendre la decision pour tout payload : ceux du corpus, leurs
+/// troncatures, leurs alterations d'un octet et leurs repetitions.
+#[test]
+fn dnp3_probe_agrees_with_its_decoder() {
+    use crate::parse::application::protocols::dnp3::Dnp3Packet;
+
+    let (mut accepted, mut refused) = (0_usize, 0_usize);
+    let mut check = |payload: &[u8]| -> bool {
+        let decoded = Dnp3Packet::try_from(payload).is_ok();
+        assert_eq!(Dnp3Packet::is_match(payload), decoded, "{payload:02x?}");
+        if decoded {
+            accepted += 1;
+        } else {
+            refused += 1;
+        }
+        decoded
+    };
+
+    check(&[]);
+    let corpus = corpus_payloads(400);
+    let mut frames = 0_usize;
+    for (index, payload) in corpus.iter().enumerate() {
+        let decoded = check(payload);
+        frames += usize::from(decoded);
+        if !decoded && index % 31 != 0 {
+            continue;
+        }
+        // Toute alteration casse un CRC : la sonde et le decodeur doivent
+        // refuser ensemble. Les troncatures, elles, tombent parfois sur une
+        // frontiere de trame et restent du DNP3.
+        let step = payload.len().div_ceil(64).max(1);
+        let mut mutated = payload.clone();
+        let positions = (0..payload.len().min(48)).chain((48..payload.len()).step_by(step));
+        for position in positions {
+            check(&payload[..position]);
+            let original = payload[position];
+            for value in [
+                original ^ 0x01,
+                original ^ 0x80,
+                0x00,
+                0xff,
+                original.wrapping_add(1),
+                original.wrapping_sub(1),
+            ] {
+                mutated[position] = value;
+                check(&mutated);
+            }
+            mutated[position] = original;
+        }
+        // Un octet de plus, puis le payload deux fois de suite.
+        mutated.push(0);
+        check(&mutated);
+        mutated.pop();
+        mutated.extend_from_slice(payload);
+        check(&mutated);
+    }
+    if corpus.is_empty() {
+        return;
+    }
+    // Le corpus est bien celui du depot.
+    assert!(frames > 150, "{frames} trames DNP3");
+    let mut synthetic = 0_usize;
+
+    // Octets synthetiques, CRC justes : une alteration du corpus casse un
+    // CRC avant d'atteindre l'en-tete applicatif. Ici chaque trame passe la
+    // liaison, et c'est l'en-tete applicatif qui decide : toutes les
+    // longueurs de donnees utilisateur de 0 a 20, un octet de transport avec
+    // et sans FIR, et les 256 codes de fonction, requetes et reponses.
+    use crate::checks::application::dnp3::crc16;
+    for user_len in 0..=20_u8 {
+        for transport in [0x00, 0x40, 0x80, 0xc0, 0xff] {
+            for function_code in 0..=u8::MAX {
+                let mut user_data = vec![transport, 0xc0, function_code, 0x00, 0x00];
+                user_data.resize(usize::from(user_len).max(5), 0x01);
+                user_data.truncate(usize::from(user_len));
+                let mut frame = vec![0x05, 0x64, 5 + user_len, 0x44, 0x01, 0x00, 0x02, 0x00];
+                frame.extend(crc16(&frame).to_le_bytes());
+                for block in user_data.chunks(16) {
+                    frame.extend_from_slice(block);
+                    frame.extend(crc16(block).to_le_bytes());
+                }
+                synthetic += usize::from(check(&frame));
+            }
+        }
+    }
+    assert!(accepted > 3_000, "{accepted} payloads acceptes");
+    assert!(
+        synthetic > 10_000,
+        "{synthetic} trames synthetiques acceptees"
+    );
+    assert!(refused > 200_000, "{refused} payloads refuses");
+}

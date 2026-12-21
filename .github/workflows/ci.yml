@@ -158,6 +158,34 @@ jobs:
       - name: Run plugin kit tests
         run: cargo test --manifest-path plugin/Cargo.toml --locked
 
+  # Une longueur de 32 bits lue sur le fil puis additionnee en `usize` tient
+  # toujours en 64 bits et peut deborder en 32 : DNP3 (#180), PostgreSQL et
+  # NMF (#393), GIOP (#401). Aucun autre job ne compile une cible 32 bits ;
+  # avant #393, la suite de tests n'y compilait meme pas. Le profil de test
+  # garde `overflow-checks` : un debordement y panique au lieu de boucler.
+  # Cible musl et rust-lld, livre avec la toolchain : ni gcc-multilib ni
+  # paquet systeme a installer (#399).
+  i686:
+    name: Tests 32 bits (i686)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: i686-unknown-linux-musl
+
+      - name: Cache cargo registry and target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run tests
+        env:
+          RUSTFLAGS: -C linker=rust-lld -C link-self-contained=yes
+        run: cargo test -p packet_parser --target i686-unknown-linux-musl --all-features --locked
+
   # `fuzz/` est exclu du workspace (il exige cargo-fuzz et nightly), donc rien
   # ne le compilait : les cibles pourrissaient en silence dès qu'une signature
   # publique changeait. Ce job ne fuzze pas, il vérifie seulement qu'elles

@@ -334,34 +334,78 @@ impl<'a> TryFrom<&'a [u8]> for Iec104Packet<'a> {
     type Error = Iec104ParseError;
 
     fn try_from(payload: &'a [u8]) -> Result<Self, Self::Error> {
-        let mut apdus = Vec::with_capacity(bounded_capacity(8, payload.len(), IEC104_APCI_LENGTH));
-        let mut truncated = false;
-        let mut offset = 0;
-        while offset < payload.len() {
-            let rest = &payload[offset..];
-            ensure_len(rest, IEC104_APCI_LENGTH)?;
-            validate_start_byte(rest[0])?;
-            let length = extract_length(rest[1])?;
-            let declared_end = 2 + usize::from(length);
-            let end = declared_end.min(rest.len());
-            truncated = declared_end > rest.len();
-            apdus.push(parse_apdu(length, &rest[2..end], truncated)?);
-            offset += end;
-        }
-        if apdus.is_empty() {
-            return Err(Iec104ParseError::Truncated {
-                expected: IEC104_APCI_LENGTH,
-                actual: 0,
-            });
-        }
+        let mut apdus = Vec::new();
+        let truncated = walk_apdus(payload, Objects::Keep, |apdu| {
+            // Reserve au premier APDU : un segment refuse avant lui
+            // n'alloue rien.
+            if apdus.is_empty() {
+                apdus.reserve_exact(bounded_capacity(8, payload.len(), IEC104_APCI_LENGTH));
+            }
+            apdus.push(apdu);
+        })?;
         Ok(Iec104Packet { apdus, truncated })
     }
+}
+
+impl Iec104Packet<'_> {
+    /// Sonde : la decision de `Iec104Packet::try_from`, sans garder les
+    /// APDU ni leurs objets, donc sans allouer.
+    pub(crate) fn is_match(payload: &[u8]) -> bool {
+        walk_apdus(payload, Objects::Discard, |_| {}).is_ok()
+    }
+}
+
+/// Ce que le parcours fait des objets d'information d'un ASDU : le
+/// decodeur les garde, la sonde ne les decoupe pas. Leur decoupage ne
+/// refuse jamais un ASDU (un objet coupe finit dans `undecoded`) : la
+/// decision est la meme dans les deux cas.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Objects {
+    Keep,
+    Discard,
+}
+
+/// Le parcours des APDU d'un segment, commun au decodeur et a la sonde :
+/// memes controles, dans le meme ordre. Chaque APDU passe a `sink`. Rend
+/// `truncated` : le dernier APDU annonce plus que le segment n'en porte.
+fn walk_apdus<'a>(
+    payload: &'a [u8],
+    objects: Objects,
+    mut sink: impl FnMut(Apdu<'a>),
+) -> Result<bool, Iec104ParseError> {
+    let mut count = 0_usize;
+    let mut truncated = false;
+    let mut offset = 0;
+    while offset < payload.len() {
+        let rest = &payload[offset..];
+        ensure_len(rest, IEC104_APCI_LENGTH)?;
+        validate_start_byte(rest[0])?;
+        let length = extract_length(rest[1])?;
+        let declared_end = 2 + usize::from(length);
+        let end = declared_end.min(rest.len());
+        truncated = declared_end > rest.len();
+        sink(parse_apdu(length, &rest[2..end], truncated, objects)?);
+        count += 1;
+        offset += end;
+    }
+    if count == 0 {
+        return Err(Iec104ParseError::Truncated {
+            expected: IEC104_APCI_LENGTH,
+            actual: 0,
+        });
+    }
+    Ok(truncated)
 }
 
 /// `body` : le champ de controle et l'ASDU present ; `truncated` quand le
 /// segment coupe l'APDU, auquel cas un ASDU dont l'en-tete manque reste
 /// `None` au lieu d'etre une erreur.
-fn parse_apdu(length: u8, body: &[u8], truncated: bool) -> Result<Apdu<'_>, Iec104ParseError> {
+fn parse_apdu(
+    length: u8,
+    body: &[u8],
+    truncated: bool,
+    objects: Objects,
+) -> Result<Apdu<'_>, Iec104ParseError> {
     let control = [body[0], body[1], body[2], body[3]];
     let receive_sequence = u16::from_le_bytes([control[2], control[3]]) >> 1;
     let (format, asdu) = match control[0] & 0x03 {
@@ -381,7 +425,7 @@ fn parse_apdu(length: u8, body: &[u8], truncated: bool) -> Result<Apdu<'_>, Iec1
             let asdu = if truncated && body.len() - 4 < IEC104_ASDU_HEADER_LENGTH {
                 None
             } else {
-                Some(parse_asdu(&body[4..])?)
+                Some(parse_asdu(&body[4..], objects)?)
             };
             (
                 ApciFormat::Information {
@@ -400,7 +444,7 @@ fn parse_apdu(length: u8, body: &[u8], truncated: bool) -> Result<Apdu<'_>, Iec1
     })
 }
 
-fn parse_asdu(bytes: &[u8]) -> Result<Asdu<'_>, Iec104ParseError> {
+fn parse_asdu(bytes: &[u8], keep: Objects) -> Result<Asdu<'_>, Iec104ParseError> {
     validate_asdu_length(bytes.len())?;
     let type_id = bytes[0];
     let sequence = bytes[1] & 0x80 != 0;
@@ -419,6 +463,10 @@ fn parse_asdu(bytes: &[u8]) -> Result<Asdu<'_>, Iec104ParseError> {
         objects: Vec::new(),
         undecoded: &bytes[IEC104_ASDU_HEADER_LENGTH..],
     };
+    // Plus rien ne refuse l'ASDU au-dela de ce point.
+    if keep == Objects::Discard {
+        return Ok(asdu);
+    }
     let Some(size) = element_size(type_id) else {
         return Ok(asdu);
     };
