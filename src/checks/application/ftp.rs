@@ -26,6 +26,34 @@ const FTP_COMMANDS: [&str; 59] = [
 ];
 
 /// Checks that the FTP payload is not empty.
+/// Un refus dont le texte n'est pas encore recopie : la sonde le jette tel
+/// quel, le decodeur public le convertit en [`FtpParseError`] (#405).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum FtpFault<'a> {
+    /// Une erreur sans texte, deja dans sa forme publique.
+    Ready(FtpParseError),
+    UnknownCommand(&'a str),
+    InvalidCommandSyntax(&'a str),
+    InvalidReplyCode(&'a str),
+}
+
+impl From<FtpParseError> for FtpFault<'_> {
+    fn from(error: FtpParseError) -> Self {
+        Self::Ready(error)
+    }
+}
+
+impl From<FtpFault<'_>> for FtpParseError {
+    fn from(fault: FtpFault<'_>) -> Self {
+        match fault {
+            FtpFault::Ready(error) => error,
+            FtpFault::UnknownCommand(verb) => Self::UnknownCommand(verb.to_string()),
+            FtpFault::InvalidCommandSyntax(line) => Self::InvalidCommandSyntax(line.to_string()),
+            FtpFault::InvalidReplyCode(line) => Self::InvalidReplyCode(line.to_string()),
+        }
+    }
+}
+
 pub fn validate_ftp_payload_not_empty(payload: &[u8]) -> Result<(), FtpParseError> {
     if payload.is_empty() {
         return Err(FtpParseError::EmptyPayload);
@@ -66,14 +94,14 @@ pub fn split_first_line(payload: &str) -> Result<(&str, &str), FtpParseError> {
 }
 
 /// Requires the command verb to be a known FTP command, returning it borrowed.
-pub fn require_known_command(verb: &str) -> Result<&str, FtpParseError> {
+pub fn require_known_command(verb: &str) -> Result<&str, FtpFault<'_>> {
     if FTP_COMMANDS
         .iter()
         .any(|command| command.eq_ignore_ascii_case(verb))
     {
         Ok(verb)
     } else {
-        Err(FtpParseError::UnknownCommand(verb.to_string()))
+        Err(FtpFault::UnknownCommand(verb))
     }
 }
 
@@ -82,11 +110,11 @@ pub fn require_known_command(verb: &str) -> Result<&str, FtpParseError> {
 /// This deliberately leaves path names and extension parameters opaque: they
 /// remain zero-copy and their interpretation belongs to the FTP command that
 /// consumes them.
-pub fn validate_command_syntax(
+pub fn validate_command_syntax<'a>(
     verb: &str,
     args: Option<&str>,
-    line: &str,
-) -> Result<(), FtpParseError> {
+    line: &'a str,
+) -> Result<(), FtpFault<'a>> {
     let has_args = args.is_some_and(|value| !value.is_empty());
 
     if [
@@ -140,8 +168,8 @@ pub fn validate_command_syntax(
     Ok(())
 }
 
-fn invalid_command(line: &str) -> FtpParseError {
-    FtpParseError::InvalidCommandSyntax(line.to_string())
+fn invalid_command(line: &str) -> FtpFault<'_> {
+    FtpFault::InvalidCommandSyntax(line)
 }
 
 fn valid_port(args: &str) -> bool {
@@ -164,38 +192,50 @@ fn valid_eprt(args: &str) -> bool {
         return false;
     }
 
-    let delimiter = char::from(delimiter);
-    let fields: Vec<_> = args[1..].split(delimiter).collect();
-    fields.len() == 4
-        && fields[3].is_empty()
-        && fields[0].parse::<u8>().is_ok_and(|family| family != 0)
-        && !fields[1].is_empty()
-        && fields[2].parse::<u16>().is_ok_and(|port| port != 0)
+    // Quatre champs exactement, le dernier vide : `|famille|adresse|port|`.
+    let mut fields = args[1..].split(char::from(delimiter));
+    let (Some(family), Some(address), Some(port), Some(""), None) = (
+        fields.next(),
+        fields.next(),
+        fields.next(),
+        fields.next(),
+        fields.next(),
+    ) else {
+        return false;
+    };
+    family.parse::<u8>().is_ok_and(|family| family != 0)
+        && !address.is_empty()
+        && port.parse::<u16>().is_ok_and(|port| port != 0)
 }
 
+/// `famille,longueur d'adresse,adresse...,longueur de port,port...` (RFC
+/// 1639), chaque valeur sur un octet : les deux longueurs pavent la liste.
 fn valid_lprt(args: &str) -> bool {
-    let Some(values) = args
-        .split(',')
-        .map(str::parse::<u8>)
-        .collect::<Result<Vec<_>, _>>()
-        .ok()
-    else {
-        return false;
-    };
-    if values.len() < 5 {
-        return false;
+    let mut count = 0usize;
+    let mut family = 0u8;
+    let mut address_len = 0usize;
+    let mut port_len = None;
+    for part in args.split(',') {
+        let Ok(value) = part.parse::<u8>() else {
+            return false;
+        };
+        match count {
+            0 => family = value,
+            1 => address_len = usize::from(value),
+            index if index == 2 + address_len => port_len = Some(value),
+            _ => {}
+        }
+        count += 1;
     }
-
-    let address_len = usize::from(values[1]);
-    let port_len_index = 2 + address_len;
-    let Some(&port_len) = values.get(port_len_index) else {
+    let Some(port_len) = port_len else {
         return false;
     };
 
-    values[0] != 0
+    count >= 5
+        && family != 0
         && address_len != 0
         && port_len != 0
-        && values.len() == port_len_index + 1 + usize::from(port_len)
+        && count == 2 + address_len + 1 + usize::from(port_len)
 }
 
 /// Returns whether a line starts like an FTP reply. This lets callers retain a
@@ -207,14 +247,14 @@ pub fn looks_like_reply(line: &str) -> bool {
 /// Parses a 3-digit FTP reply code from the start of `line`, returning the
 /// code, the separator that follows it (`' '` or `'-'`), and the rest of the
 /// line after the separator.
-pub fn parse_reply_code(line: &str) -> Result<(u16, u8, &str), FtpParseError> {
+pub fn parse_reply_code(line: &str) -> Result<(u16, u8, &str), FtpFault<'_>> {
     let bytes = line.as_bytes();
     if bytes.len() < 4 || !bytes[..3].iter().all(u8::is_ascii_digit) {
-        return Err(FtpParseError::InvalidReplyCode(line.to_string()));
+        return Err(FtpFault::InvalidReplyCode(line));
     }
     let separator = bytes[3];
     if separator != b' ' && separator != b'-' {
-        return Err(FtpParseError::InvalidReplyCode(line.to_string()));
+        return Err(FtpFault::InvalidReplyCode(line));
     }
     // Digits are ASCII, so byte slicing at these offsets is safe on the `&str`.
     #[expect(
@@ -223,7 +263,7 @@ pub fn parse_reply_code(line: &str) -> Result<(u16, u8, &str), FtpParseError> {
     )]
     let code: u16 = line[..3].parse().expect("validated ASCII digits");
     if !(100..=599).contains(&code) {
-        return Err(FtpParseError::InvalidReplyCode(line.to_string()));
+        return Err(FtpFault::InvalidReplyCode(line));
     }
     Ok((code, separator, &line[4..]))
 }
@@ -231,6 +271,135 @@ pub fn parse_reply_code(line: &str) -> Result<(u16, u8, &str), FtpParseError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `valid_eprt` et `valid_lprt` tels qu'ils etaient ecrits avant #405,
+    /// sur un `Vec` de champs : la reference du test d'equivalence.
+    fn valid_eprt_by_collecting(args: &str) -> bool {
+        let bytes = args.as_bytes();
+        let Some(&delimiter) = bytes.first() else {
+            return false;
+        };
+        if !(33..=126).contains(&delimiter) {
+            return false;
+        }
+
+        let delimiter = char::from(delimiter);
+        let fields: Vec<_> = args[1..].split(delimiter).collect();
+        fields.len() == 4
+            && fields[3].is_empty()
+            && fields[0].parse::<u8>().is_ok_and(|family| family != 0)
+            && !fields[1].is_empty()
+            && fields[2].parse::<u16>().is_ok_and(|port| port != 0)
+    }
+
+    fn valid_lprt_by_collecting(args: &str) -> bool {
+        let Some(values) = args
+            .split(',')
+            .map(str::parse::<u8>)
+            .collect::<Result<Vec<_>, _>>()
+            .ok()
+        else {
+            return false;
+        };
+        if values.len() < 5 {
+            return false;
+        }
+
+        let address_len = usize::from(values[1]);
+        let port_len_index = 2 + address_len;
+        let Some(&port_len) = values.get(port_len_index) else {
+            return false;
+        };
+
+        values[0] != 0
+            && address_len != 0
+            && port_len != 0
+            && values.len() == port_len_index + 1 + usize::from(port_len)
+    }
+
+    /// Les deux validations sans `Vec` rendent la decision de leur ecriture
+    /// d'avant : sur toutes les listes de un a sept champs tires d'un petit
+    /// alphabet (LPRT), et sur des arguments EPRT alteres octet par octet.
+    #[test]
+    fn test_port_arguments_agree_with_their_collecting_form() {
+        let tokens = ["0", "1", "2", "3", "256", ""];
+        let mut accepted = 0usize;
+        let mut indices = vec![0usize];
+        while indices.len() <= 7 {
+            let args = indices
+                .iter()
+                .map(|index| tokens[*index])
+                .collect::<Vec<_>>()
+                .join(",");
+            let expected = valid_lprt_by_collecting(&args);
+            assert_eq!(valid_lprt(&args), expected, "{args:?}");
+            accepted += usize::from(expected);
+
+            // Compteur en base `tokens.len()`, un chiffre de plus au debordement.
+            let mut position = 0;
+            loop {
+                if position == indices.len() {
+                    indices.push(0);
+                    break;
+                }
+                indices[position] += 1;
+                if indices[position] < tokens.len() {
+                    break;
+                }
+                indices[position] = 0;
+                position += 1;
+            }
+        }
+        assert!(accepted > 100, "{accepted} listes LPRT acceptees seulement");
+        for args in [
+            "4,4,127,0,0,1,2,8,73",
+            "6,16,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,2,8,73",
+        ] {
+            assert!(valid_lprt(args), "{args:?}");
+            assert!(valid_lprt_by_collecting(args), "{args:?}");
+        }
+
+        let mut accepted = 0usize;
+        for seed in [
+            "|1|132.235.1.2|6275|",
+            "|2|1080::8:800:200C:417A|5282|",
+            "!1!10.0.0.1!80!",
+            "|1|a|1||",
+            "||||",
+            "|",
+            "",
+        ] {
+            let mut bytes = seed.as_bytes().to_vec();
+            for position in 0..=bytes.len() {
+                for value in [b'|', b'!', b'0', b'9', b'x', b' ', 0x7F] {
+                    let mut inserted = bytes.clone();
+                    inserted.insert(position, value);
+                    for candidate in [Some(inserted), {
+                        (position < bytes.len()).then(|| {
+                            let original = std::mem::replace(&mut bytes[position], value);
+                            let replaced = bytes.clone();
+                            bytes[position] = original;
+                            replaced
+                        })
+                    }]
+                    .into_iter()
+                    .flatten()
+                    {
+                        let args = std::str::from_utf8(&candidate).expect("ASCII");
+                        let expected = valid_eprt_by_collecting(args);
+                        assert_eq!(valid_eprt(args), expected, "{args:?}");
+                        accepted += usize::from(expected);
+                    }
+                }
+                let args = &seed[..position];
+                assert_eq!(valid_eprt(args), valid_eprt_by_collecting(args), "{args:?}");
+            }
+        }
+        assert!(
+            accepted > 20,
+            "{accepted} arguments EPRT acceptes seulement"
+        );
+    }
 
     #[test]
     fn test_parse_payload_as_utf8_invalid() {
@@ -297,7 +466,7 @@ mod tests {
         assert_eq!(require_known_command("lprt"), Ok("lprt"));
         assert_eq!(
             require_known_command("BONJOUR"),
-            Err(FtpParseError::UnknownCommand("BONJOUR".to_string()))
+            Err(FtpFault::UnknownCommand("BONJOUR"))
         );
     }
 

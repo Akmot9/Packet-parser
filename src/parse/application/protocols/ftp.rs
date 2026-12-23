@@ -9,7 +9,7 @@ use std::convert::TryFrom;
 
 use crate::{
     checks::application::ftp::{
-        looks_like_reply, parse_payload_as_utf8, parse_reply_code, require_known_command,
+        FtpFault, looks_like_reply, parse_payload_as_utf8, parse_reply_code, require_known_command,
         split_first_line, validate_command_syntax, validate_ftp_payload_not_empty,
         validate_payload_characters,
     },
@@ -52,9 +52,36 @@ impl<'a> TryFrom<&'a [u8]> for FtpMessage<'a> {
     }
 }
 
-/// Parses an FTP control-channel message from a given payload without
-/// copying packet bytes.
+impl FtpMessage<'_> {
+    /// La decision de `try_from`, sans garder les lignes d'une reponse ni
+    /// recopier le texte d'un refus (#405) : la sonde du dispatch.
+    pub(crate) fn is_match(payload: &[u8]) -> bool {
+        walk(payload, |_| {}).is_ok()
+    }
+}
+
 pub fn parse_ftp_message(payload: &[u8]) -> Result<FtpMessage<'_>, FtpParseError> {
+    let mut lines = Vec::new();
+    match walk(payload, |line| lines.push(line))? {
+        Walked::Command { verb, args } => Ok(FtpMessage::Command { verb, args }),
+        Walked::Reply { code } => Ok(FtpMessage::Reply { code, lines }),
+    }
+}
+
+/// Ce que le parcours rend ; les lignes d'une reponse vont a `keep`.
+enum Walked<'a> {
+    Command {
+        verb: &'a str,
+        args: Option<&'a str>,
+    },
+    Reply {
+        code: u16,
+    },
+}
+
+/// Le parcours que partagent le decodeur et sa sonde : `keep` recoit le
+/// texte de chaque ligne d'une reponse, dans l'ordre.
+fn walk<'a>(payload: &'a [u8], mut keep: impl FnMut(&'a str)) -> Result<Walked<'a>, FtpFault<'a>> {
     validate_ftp_payload_not_empty(payload)?;
 
     let payload_str = parse_payload_as_utf8(payload)?;
@@ -63,7 +90,11 @@ pub fn parse_ftp_message(payload: &[u8]) -> Result<FtpMessage<'_>, FtpParseError
 
     if looks_like_reply(first_line) {
         let (code, separator, text) = parse_reply_code(first_line)?;
-        return parse_reply(code, separator, text, rest);
+        keep(text);
+        if separator != b' ' {
+            walk_continuation(code, rest, keep)?;
+        }
+        return Ok(Walked::Reply { code });
     }
 
     let mut parts = first_line.splitn(2, ' ');
@@ -71,27 +102,16 @@ pub fn parse_ftp_message(payload: &[u8]) -> Result<FtpMessage<'_>, FtpParseError
     let args = parts.next().map(str::trim).filter(|s| !s.is_empty());
     validate_command_syntax(verb, args, first_line)?;
 
-    Ok(FtpMessage::Command { verb, args })
+    Ok(Walked::Command { verb, args })
 }
 
-/// Builds a `Reply` from its already-parsed first line. A single space
-/// separator means a one-line reply; a dash starts a multi-line reply, whose
-/// continuation lines are read from `rest` until a terminator line
-/// (`{code} ...`) is found.
-fn parse_reply<'a>(
+/// Les lignes d'une reponse multiligne apres la premiere, jusqu'a celle qui
+/// la termine.
+fn walk_continuation<'a>(
     code: u16,
-    separator: u8,
-    text: &'a str,
     rest: &'a str,
-) -> Result<FtpMessage<'a>, FtpParseError> {
-    if separator == b' ' {
-        return Ok(FtpMessage::Reply {
-            code,
-            lines: vec![text],
-        });
-    }
-
-    let mut lines = vec![text];
+    mut keep: impl FnMut(&'a str),
+) -> Result<(), FtpParseError> {
     let mut remainder = rest;
     while !remainder.is_empty() {
         let (line, next) = split_first_line(remainder)?;
@@ -99,16 +119,14 @@ fn parse_reply<'a>(
         match parse_reply_code(line) {
             // Terminator: same code, space separator.
             Ok((line_code, b' ', line_text)) if line_code == code => {
-                lines.push(line_text);
-                return Ok(FtpMessage::Reply { code, lines });
+                keep(line_text);
+                return Ok(());
             }
             // Continuation line repeating the code with a dash (common but
             // not mandatory per RFC 959): strip the prefix like the others.
-            Ok((line_code, b'-', line_text)) if line_code == code => {
-                lines.push(line_text);
-            }
+            Ok((line_code, b'-', line_text)) if line_code == code => keep(line_text),
             // Free-form continuation line: kept as-is.
-            _ => lines.push(line),
+            _ => keep(line),
         }
     }
 
