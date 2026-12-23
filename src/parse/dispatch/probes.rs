@@ -311,7 +311,7 @@ pub(super) fn probe_body(probe: ProbeId, payload: &[u8]) -> bool {
         // Protocoles texte : tout le prefixe est valide en UTF-8, et l'oracle
         // du fuzz recopie le plafond.
         ProbeId::Ftp => FtpMessage::is_match(text),
-        ProbeId::Smtp => SmtpMessage::try_from(text).is_ok(),
+        ProbeId::Smtp => SmtpMessage::is_match(text),
         ProbeId::Nntp => NntpMessage::try_from(text).is_ok(),
         // Les sections doivent consommer exactement le datagramme.
         ProbeId::Mdns => DnsPacket::is_mdns_match(payload),

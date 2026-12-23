@@ -17,6 +17,36 @@ const SMTP_COMMANDS: [&str; 13] = [
 ];
 
 /// Validates that the payload is UTF-8 and returns it as a borrowed `&str`.
+/// Un refus dont le texte n'est pas encore recopie : la sonde le jette tel
+/// quel, le decodeur public le convertit en [`SmtpParseError`] (#405).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum SmtpFault<'a> {
+    /// Une erreur sans texte, deja dans sa forme publique.
+    Ready(SmtpParseError),
+    UnknownCommand(&'a str),
+    InvalidCommandSyntax(&'a str),
+    InvalidReplyCode(&'a str),
+    InvalidMultilineReply(&'a str),
+}
+
+impl From<SmtpParseError> for SmtpFault<'_> {
+    fn from(error: SmtpParseError) -> Self {
+        Self::Ready(error)
+    }
+}
+
+impl From<SmtpFault<'_>> for SmtpParseError {
+    fn from(fault: SmtpFault<'_>) -> Self {
+        match fault {
+            SmtpFault::Ready(error) => error,
+            SmtpFault::UnknownCommand(verb) => Self::UnknownCommand(verb.to_string()),
+            SmtpFault::InvalidCommandSyntax(line) => Self::InvalidCommandSyntax(line.to_string()),
+            SmtpFault::InvalidReplyCode(line) => Self::InvalidReplyCode(line.to_string()),
+            SmtpFault::InvalidMultilineReply(line) => Self::InvalidMultilineReply(line.to_string()),
+        }
+    }
+}
+
 pub fn parse_payload_as_utf8(payload: &[u8]) -> Result<&str, SmtpParseError> {
     std::str::from_utf8(payload).map_err(|_| SmtpParseError::InvalidUtf8)
 }
@@ -46,25 +76,25 @@ pub fn split_first_line(payload: &str) -> Result<(&str, &str), SmtpParseError> {
 }
 
 /// Requires the command verb to be a known SMTP command, returning it borrowed.
-pub fn require_known_command(verb: &str) -> Result<&str, SmtpParseError> {
+pub fn require_known_command(verb: &str) -> Result<&str, SmtpFault<'_>> {
     if SMTP_COMMANDS
         .iter()
         .any(|command| command.eq_ignore_ascii_case(verb))
     {
         Ok(verb)
     } else {
-        Err(SmtpParseError::UnknownCommand(verb.to_string()))
+        Err(SmtpFault::UnknownCommand(verb))
     }
 }
 
 /// Performs the minimum command-specific syntax checks needed to distinguish
 /// complete SMTP commands from truncated or malformed lines.
-pub fn validate_command_syntax(
+pub fn validate_command_syntax<'a>(
     verb: &str,
     args: Option<&str>,
-    line: &str,
-) -> Result<(), SmtpParseError> {
-    let invalid = || SmtpParseError::InvalidCommandSyntax(line.to_string());
+    line: &'a str,
+) -> Result<(), SmtpFault<'a>> {
+    let invalid = || SmtpFault::InvalidCommandSyntax(line);
 
     if ["DATA", "RSET", "QUIT", "STARTTLS"]
         .iter()
@@ -146,10 +176,10 @@ pub fn looks_like_reply(line: &str) -> bool {
 /// Parses a 3-digit SMTP reply code from the start of `line`, returning the
 /// code, its optional separator (`' '` or `'-'`), and the text after it. A
 /// bare reply code is valid and has no separator and empty text.
-pub fn parse_reply_code(line: &str) -> Result<(u16, Option<u8>, &str), SmtpParseError> {
+pub fn parse_reply_code(line: &str) -> Result<(u16, Option<u8>, &str), SmtpFault<'_>> {
     let bytes = line.as_bytes();
     if bytes.len() < 3 || !bytes[..3].iter().all(u8::is_ascii_digit) {
-        return Err(SmtpParseError::InvalidReplyCode(line.to_string()));
+        return Err(SmtpFault::InvalidReplyCode(line));
     }
 
     #[expect(
@@ -158,13 +188,13 @@ pub fn parse_reply_code(line: &str) -> Result<(u16, Option<u8>, &str), SmtpParse
     )]
     let code: u16 = line[..3].parse().expect("validated ASCII digits");
     if !(200..=599).contains(&code) {
-        return Err(SmtpParseError::InvalidReplyCode(line.to_string()));
+        return Err(SmtpFault::InvalidReplyCode(line));
     }
 
     match bytes.get(3).copied() {
         None => Ok((code, None, "")),
         Some(separator @ (b' ' | b'-')) => Ok((code, Some(separator), &line[4..])),
-        Some(_) => Err(SmtpParseError::InvalidReplyCode(line.to_string())),
+        Some(_) => Err(SmtpFault::InvalidReplyCode(line)),
     }
 }
 
@@ -232,7 +262,7 @@ mod tests {
         assert_eq!(require_known_command("ehlo"), Ok("ehlo"));
         assert_eq!(
             require_known_command("BONJOUR"),
-            Err(SmtpParseError::UnknownCommand("BONJOUR".to_string()))
+            Err(SmtpFault::UnknownCommand("BONJOUR"))
         );
     }
 
@@ -289,7 +319,7 @@ mod tests {
     fn test_bdat_is_not_claimed_without_binary_body_model() {
         assert_eq!(
             require_known_command("BDAT"),
-            Err(SmtpParseError::UnknownCommand("BDAT".to_string()))
+            Err(SmtpFault::UnknownCommand("BDAT"))
         );
     }
 }

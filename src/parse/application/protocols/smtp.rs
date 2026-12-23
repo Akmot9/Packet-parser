@@ -9,8 +9,9 @@ use std::convert::TryFrom;
 
 use crate::{
     checks::application::smtp::{
-        looks_like_reply, parse_payload_as_utf8, parse_reply_code, require_known_command,
-        split_first_line, validate_command_syntax, validate_payload_characters,
+        SmtpFault, looks_like_reply, parse_payload_as_utf8, parse_reply_code,
+        require_known_command, split_first_line, validate_command_syntax,
+        validate_payload_characters,
     },
     errors::application::smtp::SmtpParseError,
 };
@@ -50,10 +51,39 @@ impl<'a> TryFrom<&'a [u8]> for SmtpMessage<'a> {
     }
 }
 
+impl SmtpMessage<'_> {
+    /// La decision de `try_from`, sans garder les lignes d'une reponse ni
+    /// recopier le texte d'un refus (#405) : la sonde du dispatch.
+    pub(crate) fn is_match(payload: &[u8]) -> bool {
+        walk(payload, |_| {}).is_ok()
+    }
+}
+
 /// Parses an SMTP message from a given payload without copying packet bytes.
 pub fn parse_smtp_message(payload: &[u8]) -> Result<SmtpMessage<'_>, SmtpParseError> {
+    let mut lines = Vec::new();
+    match walk(payload, |line| lines.push(line))? {
+        Walked::Command { verb, args } => Ok(SmtpMessage::Command { verb, args }),
+        Walked::Reply { code } => Ok(SmtpMessage::Reply { code, lines }),
+    }
+}
+
+/// Ce que le parcours rend ; les lignes d'une reponse vont a `keep`.
+enum Walked<'a> {
+    Command {
+        verb: &'a str,
+        args: Option<&'a str>,
+    },
+    Reply {
+        code: u16,
+    },
+}
+
+/// Le parcours que partagent le decodeur et sa sonde : `keep` recoit le
+/// texte de chaque ligne d'une reponse, dans l'ordre.
+fn walk<'a>(payload: &'a [u8], mut keep: impl FnMut(&'a str)) -> Result<Walked<'a>, SmtpFault<'a>> {
     if payload.is_empty() {
-        return Err(SmtpParseError::EmptyPayload);
+        return Err(SmtpParseError::EmptyPayload.into());
     }
 
     let payload_str = parse_payload_as_utf8(payload)?;
@@ -62,7 +92,13 @@ pub fn parse_smtp_message(payload: &[u8]) -> Result<SmtpMessage<'_>, SmtpParseEr
 
     if looks_like_reply(first_line) {
         let (code, separator, text) = parse_reply_code(first_line)?;
-        return parse_reply(code, separator, text, rest);
+        keep(text);
+        // A dash starts a multi-line reply; a space or the bare code is a
+        // one-line reply.
+        if separator == Some(b'-') {
+            walk_continuation(code, rest, keep)?;
+        }
+        return Ok(Walked::Reply { code });
     }
 
     let mut parts = first_line.splitn(2, ' ');
@@ -70,27 +106,16 @@ pub fn parse_smtp_message(payload: &[u8]) -> Result<SmtpMessage<'_>, SmtpParseEr
     let args = parts.next().map(str::trim).filter(|s| !s.is_empty());
     validate_command_syntax(verb, args, first_line)?;
 
-    Ok(SmtpMessage::Command { verb, args })
+    Ok(Walked::Command { verb, args })
 }
 
-/// Builds a `Reply` from its already-parsed first line. A single space
-/// separator means a one-line reply; a dash starts a multi-line reply, whose
-/// continuation lines are read from `rest` until a terminator line
-/// (`{code} ...`) is found.
-fn parse_reply<'a>(
+/// The lines of a multi-line reply after the first, read from `rest` until a
+/// terminator line (`{code} ...`) is found.
+fn walk_continuation<'a>(
     code: u16,
-    separator: Option<u8>,
-    text: &'a str,
     rest: &'a str,
-) -> Result<SmtpMessage<'a>, SmtpParseError> {
-    if separator != Some(b'-') {
-        return Ok(SmtpMessage::Reply {
-            code,
-            lines: vec![text],
-        });
-    }
-
-    let mut lines = vec![text];
+    mut keep: impl FnMut(&'a str),
+) -> Result<(), SmtpFault<'a>> {
     let mut remainder = rest;
     while !remainder.is_empty() {
         let (line, next) = split_first_line(remainder)?;
@@ -99,21 +124,17 @@ fn parse_reply<'a>(
             // The final line repeats the same code and uses either a space or
             // the RFC-permitted bare-code form.
             Ok((line_code, Some(b' ') | None, line_text)) if line_code == code => {
-                lines.push(line_text);
-                return Ok(SmtpMessage::Reply { code, lines });
+                keep(line_text);
+                return Ok(());
             }
             // Every non-final SMTP line must repeat the initial code followed
             // by a hyphen (RFC 5321 section 4.2.1).
-            Ok((line_code, Some(b'-'), line_text)) if line_code == code => {
-                lines.push(line_text);
-            }
-            _ => {
-                return Err(SmtpParseError::InvalidMultilineReply(line.to_string()));
-            }
+            Ok((line_code, Some(b'-'), line_text)) if line_code == code => keep(line_text),
+            _ => return Err(SmtpFault::InvalidMultilineReply(line)),
         }
     }
 
-    Err(SmtpParseError::MissingReplyTerminator)
+    Err(SmtpParseError::MissingReplyTerminator.into())
 }
 
 /// Le decodeur tel qu'il coupait les lignes par `str::find` : la reference
