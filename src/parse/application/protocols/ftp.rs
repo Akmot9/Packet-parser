@@ -60,6 +60,8 @@ impl FtpMessage<'_> {
     }
 }
 
+/// Parses an FTP control-channel message from a given payload without
+/// copying packet bytes.
 pub fn parse_ftp_message(payload: &[u8]) -> Result<FtpMessage<'_>, FtpParseError> {
     let mut lines = Vec::new();
     match walk(payload, |line| lines.push(line))? {
