@@ -6,6 +6,22 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
 
 ## [Non publie]
 
+### Change
+
+- **Les sondes FTP, SMTP et HTTP ne gardent plus rien** (#405, texte). La
+  sonde FTP et la sonde SMTP construisaient la liste des lignes d'une
+  reponse pour la jeter ; les trois recopiaient dans une `String` le texte
+  d'un refus (`UnknownCommand`, `InvalidReplyCode`, `InvalidVersion`...),
+  que la sonde HTTP payait sur du trafic `Unknown`. Chaque decodeur partage
+  maintenant son parcours avec sa sonde, et un refus ne recopie son texte
+  qu'en devenant l'erreur publique. Les decodeurs rendent les memes valeurs
+  et les memes erreurs. Les arguments d'`EPRT` et de `LPRT` sont valides
+  sans `Vec`. Sur `pcaps_exemple/` (399 187 trames) : 1 615 allocations
+  contre 1 798, dont 29 de sondes contre 212 (FTP 101 -> 0, dont 3 sous
+  tunnel ; SMTP 27 -> 0 ; HTTP 55 -> 0). Restent GIOP (16, contextes de
+  service et profils d'IOR) et PostgreSQL (13, parametres des messages de
+  demarrage).
+
 ## [13.5.0] - 2026-12-20
 
 Mineure, sans rupture : deux decodeurs de couche internet, EAPOL (IEEE

@@ -25,11 +25,13 @@ allocations contre 140 219. En temps, seule la trame DNS est mesuree :
 taille de message pleine (#401), et la CI joue les tests sur
 `i686-unknown-linux-musl` (#399).
 
-Reste ouvert : #405 (209 allocations de sondes laissees : FTP, SMTP, GIOP,
-PostgreSQL, HTTP), #400 (copie finale du `PacketFlow`), #402
+Reste ouvert : #405 (apres la 13.5.0, les sondes FTP, SMTP et HTTP ne
+gardent plus rien : 29 allocations de sondes laissees sur ce corpus, GIOP
+et PostgreSQL, contre 212 dont 3 sous tunnel), #400 (copie finale du `PacketFlow`), #402
 (`docs/benchmark-l2-l4.md`), #396 et #398 (captures et outil de corpus),
 #390 (protobuf), #388 (OpenSplice), #364 (flux RTP). Hors de ce depot : le
-livre, a passer a la 13.5.0 avec les pages EAPOL et DEC MOP.
+livre est a la 13.5.0 depuis le 2026-12-21, avec les pages EAPOL et DEC
+MOP (#394 et #395 fermees).
 
 Etat anterieur (2026-11-27, 13.4.1) : la **13.4.1 est publiee** sur
 crates.io. Correctif, sans rupture, elle porte la

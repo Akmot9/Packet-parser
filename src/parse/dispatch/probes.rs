@@ -310,8 +310,8 @@ pub(super) fn probe_body(probe: ProbeId, payload: &[u8]) -> bool {
         ProbeId::CotpTpkt => is_tpkt_match(payload),
         // Protocoles texte : tout le prefixe est valide en UTF-8, et l'oracle
         // du fuzz recopie le plafond.
-        ProbeId::Ftp => FtpMessage::try_from(text).is_ok(),
-        ProbeId::Smtp => SmtpMessage::try_from(text).is_ok(),
+        ProbeId::Ftp => FtpMessage::is_match(text),
+        ProbeId::Smtp => SmtpMessage::is_match(text),
         ProbeId::Nntp => NntpMessage::try_from(text).is_ok(),
         // Les sections doivent consommer exactement le datagramme.
         ProbeId::Mdns => DnsPacket::is_mdns_match(payload),
@@ -395,8 +395,8 @@ pub(super) fn probe_body(probe: ProbeId, payload: &[u8]) -> bool {
         // constant (#249) : sans elle, tout segment TCP non reconnu payait
         // deux parcours du prefixe avant d'etre refuse sur sa premiere ligne.
         ProbeId::Http => {
-            (may_start_request(text) && HttpRequest::try_from(text).is_ok())
-                || (may_start_response(text) && HttpResponse::try_from(text).is_ok())
+            (may_start_request(text) && HttpRequest::is_match(text))
+                || (may_start_response(text) && HttpResponse::is_match(text))
         }
         // Garde a cout constant : la sonde est tentee sur chaque paquet TCP, et
         // le Result d'un GiopPacket (qui porte desormais tout le message

@@ -13,7 +13,7 @@ use std::convert::TryFrom;
 
 use crate::{
     checks::application::http::{
-        extract_header_line, parse_payload_as_utf8, require_method, require_status_code,
+        HttpFault, extract_header_line, parse_payload_as_utf8, require_method, require_status_code,
         require_uri, require_version, split_http_head,
     },
     errors::application::http::HttpParseError,
@@ -100,6 +100,19 @@ impl<'a> TryFrom<&'a [u8]> for HttpResponse<'a> {
 /// The strict version and the three-digit code keep arbitrary text out of
 /// HTTP.
 pub fn parse_http_response(payload: &[u8]) -> Result<HttpResponse<'_>, HttpParseError> {
+    Ok(read_response(payload)?)
+}
+
+impl HttpResponse<'_> {
+    /// La decision de `try_from`, sans recopier le texte d'un refus (#405) :
+    /// la sonde du dispatch.
+    pub(crate) fn is_match(payload: &[u8]) -> bool {
+        read_response(payload).is_ok()
+    }
+}
+
+/// Le decodeur, dont le refus n'a pas encore recopie son texte.
+fn read_response(payload: &[u8]) -> Result<HttpResponse<'_>, HttpFault<'_>> {
     let (status_line, headers, body) = split_message(payload)?;
 
     let mut parts = status_line.splitn(3, ' ');
@@ -196,6 +209,19 @@ impl<'a> TryFrom<&'a [u8]> for HttpRequest<'a> {
 /// `split_whitespace` — no indexing), so an empty payload safely
 /// flows through the chain and fails with `MissingMethod`.
 pub fn parse_http_request(payload: &[u8]) -> Result<HttpRequest<'_>, HttpParseError> {
+    Ok(read_request(payload)?)
+}
+
+impl HttpRequest<'_> {
+    /// La decision de `try_from`, sans recopier le texte d'un refus (#405) :
+    /// la sonde du dispatch.
+    pub(crate) fn is_match(payload: &[u8]) -> bool {
+        read_request(payload).is_ok()
+    }
+}
+
+/// Le decodeur, dont le refus n'a pas encore recopie son texte.
+fn read_request(payload: &[u8]) -> Result<HttpRequest<'_>, HttpFault<'_>> {
     let (request_line, headers, body_bytes) = split_message(payload)?;
 
     let mut request_parts = request_line.split_whitespace();
