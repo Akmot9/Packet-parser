@@ -156,17 +156,44 @@ pub(crate) fn split_http_head(payload: &[u8]) -> HttpHead<'_> {
     }
 }
 
+/// Un refus dont le texte n'est pas encore recopie : la sonde le jette tel
+/// quel, le decodeur public le convertit en [`HttpParseError`] (#405).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum HttpFault<'a> {
+    /// Une erreur sans texte, deja dans sa forme publique.
+    Ready(HttpParseError),
+    InvalidMethod(&'a str),
+    InvalidVersion(&'a str),
+    InvalidStatusCode(&'a str),
+}
+
+impl From<HttpParseError> for HttpFault<'_> {
+    fn from(error: HttpParseError) -> Self {
+        Self::Ready(error)
+    }
+}
+
+impl From<HttpFault<'_>> for HttpParseError {
+    fn from(fault: HttpFault<'_>) -> Self {
+        match fault {
+            HttpFault::Ready(error) => error,
+            HttpFault::InvalidMethod(method) => Self::InvalidMethod(method.to_string()),
+            HttpFault::InvalidVersion(version) => Self::InvalidVersion(version.to_string()),
+            HttpFault::InvalidStatusCode(code) => Self::InvalidStatusCode(code.to_string()),
+        }
+    }
+}
+
 /// Exige un code de statut de trois chiffres (RFC 9112 §4 : `status-code =
 /// 3DIGIT`), et le rend. Trois chiffres exactement, et pas une version
 /// stricte seule, gardent un texte quelconque commencant par `HTTP/1.1 `
 /// hors de HTTP.
-pub fn require_status_code(part: Option<&str>) -> Result<u16, HttpParseError> {
+pub fn require_status_code(part: Option<&str>) -> Result<u16, HttpFault<'_>> {
     let code = part.ok_or(HttpParseError::MissingStatusCode)?;
     if code.len() != 3 || !code.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(HttpParseError::InvalidStatusCode(code.to_string()));
+        return Err(HttpFault::InvalidStatusCode(code));
     }
-    code.parse()
-        .map_err(|_| HttpParseError::InvalidStatusCode(code.to_string()))
+    code.parse().map_err(|_| HttpFault::InvalidStatusCode(code))
 }
 
 /// Standard HTTP request methods (RFC 9110) accepted by the parser.
@@ -177,10 +204,10 @@ const HTTP_METHODS: [&str; 9] = [
 /// Requires the HTTP method token to be present and to be a standard HTTP
 /// method, then returns it borrowed. Rejecting unknown methods keeps random
 /// text payloads from being classified as HTTP.
-pub fn require_method(part: Option<&str>) -> Result<&str, HttpParseError> {
+pub fn require_method(part: Option<&str>) -> Result<&str, HttpFault<'_>> {
     let method = part.ok_or(HttpParseError::MissingMethod)?;
     if !HTTP_METHODS.contains(&method) {
-        return Err(HttpParseError::InvalidMethod(method.to_string()));
+        return Err(HttpFault::InvalidMethod(method));
     }
     Ok(method)
 }
@@ -195,7 +222,7 @@ pub fn require_uri(part: Option<&str>) -> Result<&str, HttpParseError> {
 ///
 /// The digits are checked, not just the `HTTP/` prefix: accepting `HTTP/zzz`
 /// let arbitrary text be classified as an HTTP request line.
-pub fn require_version(part: Option<&str>) -> Result<&str, HttpParseError> {
+pub fn require_version(part: Option<&str>) -> Result<&str, HttpFault<'_>> {
     let version = part.ok_or(HttpParseError::MissingVersion)?;
 
     // `HTTP/x` ou `HTTP/x.y`, chacun un chiffre ASCII : lus en un motif
@@ -209,7 +236,7 @@ pub fn require_version(part: Option<&str>) -> Result<&str, HttpParseError> {
         _ => false,
     };
     if !is_valid {
-        return Err(HttpParseError::InvalidVersion(version.to_string()));
+        return Err(HttpFault::InvalidVersion(version));
     }
     Ok(version)
 }
@@ -539,15 +566,21 @@ mod tests {
 
     #[test]
     fn test_require_status_code() {
-        assert_eq!(require_status_code(Some("200")), Ok(200));
-        assert_eq!(require_status_code(Some("404")), Ok(404));
         assert_eq!(
-            require_status_code(None),
+            require_status_code(Some("200")).map_err(HttpParseError::from),
+            Ok(200)
+        );
+        assert_eq!(
+            require_status_code(Some("404")).map_err(HttpParseError::from),
+            Ok(404)
+        );
+        assert_eq!(
+            require_status_code(None).map_err(HttpParseError::from),
             Err(HttpParseError::MissingStatusCode)
         );
         for code in ["20", "2000", "abc", "20a", " 200", "٢٠٠"] {
             assert_eq!(
-                require_status_code(Some(code)),
+                require_status_code(Some(code)).map_err(HttpParseError::from),
                 Err(HttpParseError::InvalidStatusCode(code.to_string())),
                 "{code}"
             );
@@ -556,8 +589,14 @@ mod tests {
 
     #[test]
     fn test_require_method() {
-        assert_eq!(require_method(Some("GET")), Ok("GET"));
-        assert_eq!(require_method(None), Err(HttpParseError::MissingMethod));
+        assert_eq!(
+            require_method(Some("GET")).map_err(HttpParseError::from),
+            Ok("GET")
+        );
+        assert_eq!(
+            require_method(None).map_err(HttpParseError::from),
+            Err(HttpParseError::MissingMethod)
+        );
     }
 
     #[test]
@@ -568,8 +607,14 @@ mod tests {
 
     #[test]
     fn test_require_version() {
-        assert_eq!(require_version(Some("HTTP/1.1")), Ok("HTTP/1.1"));
-        assert_eq!(require_version(None), Err(HttpParseError::MissingVersion));
+        assert_eq!(
+            require_version(Some("HTTP/1.1")).map_err(HttpParseError::from),
+            Ok("HTTP/1.1")
+        );
+        assert_eq!(
+            require_version(None).map_err(HttpParseError::from),
+            Err(HttpParseError::MissingVersion)
+        );
     }
 
     /// La lecture d'origine de la version : prefixe, puis coupe au point.
@@ -614,7 +659,11 @@ mod tests {
         let (mut accepted, mut checked) = (0, 0);
         let mut check = |version: &str| {
             let expected = reference_require_version(Some(version));
-            assert_eq!(require_version(Some(version)), expected, "{version:?}");
+            assert_eq!(
+                require_version(Some(version)).map_err(HttpParseError::from),
+                expected,
+                "{version:?}"
+            );
             accepted += usize::from(expected.is_ok());
             checked += 1;
         };
@@ -639,7 +688,10 @@ mod tests {
     #[test]
     fn test_require_version_accepts_digit_forms() {
         for version in ["HTTP/0.9", "HTTP/1.0", "HTTP/1.1", "HTTP/2", "HTTP/3"] {
-            assert_eq!(require_version(Some(version)), Ok(version));
+            assert_eq!(
+                require_version(Some(version)).map_err(HttpParseError::from),
+                Ok(version)
+            );
         }
     }
 
@@ -658,7 +710,7 @@ mod tests {
             "HTTP/ 1",
         ] {
             assert_eq!(
-                require_version(Some(version)),
+                require_version(Some(version)).map_err(HttpParseError::from),
                 Err(HttpParseError::InvalidVersion(version.to_string())),
                 "{version} devrait être rejeté"
             );

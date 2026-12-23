@@ -395,8 +395,8 @@ pub(super) fn probe_body(probe: ProbeId, payload: &[u8]) -> bool {
         // constant (#249) : sans elle, tout segment TCP non reconnu payait
         // deux parcours du prefixe avant d'etre refuse sur sa premiere ligne.
         ProbeId::Http => {
-            (may_start_request(text) && HttpRequest::try_from(text).is_ok())
-                || (may_start_response(text) && HttpResponse::try_from(text).is_ok())
+            (may_start_request(text) && HttpRequest::is_match(text))
+                || (may_start_response(text) && HttpResponse::is_match(text))
         }
         // Garde a cout constant : la sonde est tentee sur chaque paquet TCP, et
         // le Result d'un GiopPacket (qui porte desormais tout le message
