@@ -798,14 +798,18 @@ fn non_s7_protocol_corpus_has_no_s7comm_or_cotp_false_positive() {
     // sans erreur L2 : 230 -> 232 captures, 229 -> 231 fichiers lus,
     // 83 451 -> 83 543 trames, 83 409 -> 83 501 flux. Aucune n'est etiquetee
     // S7Comm ni COTP.
-    assert_eq!(captures.len(), 232);
-    assert_eq!(opened_files, 231);
-    assert_eq!(frame_count, 83_543);
+    // 2026-12-27 (#429) : +1 capture VRRP, vrrp/tcpdump_vrrp.pcap (voir
+    // SOURCE.md), 165 trames Ethernet decodees sans erreur L2 : 232 -> 233
+    // captures, 231 -> 232 fichiers lus, 83 543 -> 83 708 trames, 83 501 ->
+    // 83 666 flux. Aucune n'est etiquetee S7Comm ni COTP.
+    assert_eq!(captures.len(), 233);
+    assert_eq!(opened_files, 232);
+    assert_eq!(frame_count, 83_708);
     // +17 / -17 depuis le support de LINKTYPE_IPV4 (228) : les 17 trames de
     // protocols/tls/tls12-dsb.pcapng echouaient toutes en L2 faute de decodeur.
     // +3 depuis l'ajout de protocols/icmp/icmp_destination_unreachable.pcapng,
     // +13 depuis celui de protocols/icmp/icmp_mtu_exceeded.pcapng.
-    assert_eq!(parsed_flows, 83_501);
+    assert_eq!(parsed_flows, 83_666);
     assert_eq!(link_errors, 42);
     assert_eq!(
         skipped_files,

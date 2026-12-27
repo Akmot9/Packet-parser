@@ -238,9 +238,20 @@ from incomplete data.
   IPv6 next header 58. Type numbering is disjoint from ICMPv4 — 128 is an echo
   request there, 8 is undefined — so the two have separate parsers.
 
-Neither ICMP version carries an application layer, so `payload` stays `None`
-and the decoded message is exposed through `TransportDetails::Icmp` /
-`TransportDetails::Icmpv6`.
+- VRRP (IP protocol 112), version 2 (RFC 3768) and version 3 (RFC 9568, over
+  IPv4 and IPv6), decoded into `TransportDetails::Vrrp`: virtual router
+  identifier, priority, advertisement interval (`VrrpInterval`, in the unit of
+  the version), checksum (reported, never verified), the virtual addresses
+  (`VrrpPacket::addresses`) and, in version 2, the authentication type and
+  its bytes, a password in the clear for type 1 or the MD5 digest that Cisco
+  adds under type 254 (`VrrpAuthentication::md5_digest`). Outside type 254 the
+  length must match the address count exactly: it is what tells IPv4 from IPv6 addresses in
+  version 3, and what refuses CARP, which shares protocol 112. A refused
+  packet stays labelled VRRP, with `details` at `None`.
+
+ICMP and VRRP carry no application layer, so `payload` stays `None` and the
+decoded message is exposed through `TransportDetails::Icmp`,
+`TransportDetails::Icmpv6` or `TransportDetails::Vrrp`.
 - Mapping from many IP protocol numbers to `TransportProtocol`
 
 Protocols other than TCP/UDP/ICMP can be represented by the enum, but they do

@@ -6,6 +6,21 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
 
 ## [Non publie]
 
+### Ajoute
+
+- **VRRP** (protocole IP 112, #429) : decodeur `VrrpPacket`, versions 2
+  (RFC 3768) et 3 (RFC 9568, IPv4 et IPv6), rendu dans
+  `TransportDetails::Vrrp`. VRID, priorite, intervalle, somme de controle
+  (non verifiee), adresses virtuelles et, en version 2, type et donnees
+  d'authentification, dont l'empreinte MD5 de Cisco (type 254, hors RFC).
+  Hors de ce type, la longueur doit etre exacte : elle donne la famille
+  des adresses en version 3, et ecarte CARP, qui partage le numero 112. Un
+  paquet refuse garde l'etiquette VRRP, sans `details`, comme avant. Aucune
+  etiquette ne change. Golden de 983 annonces contre tshark, dont les 165
+  d'une capture de test de tcpdump versee dans
+  `pcaps_exemple/protocols/vrrp/`. Cible de fuzz `parse_vrrp`. HSRP et GLBP
+  restent a faire.
+
 ### Change
 
 - **Les sondes FTP, SMTP et HTTP ne gardent plus rien** (#405, texte). La
