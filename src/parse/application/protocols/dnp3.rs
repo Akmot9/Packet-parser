@@ -1286,20 +1286,20 @@ mod tests {
         );
         let mut header_crc = bytes.clone();
         header_crc[4] ^= 0x01;
-        assert!(matches!(
+        std::assert_matches!(
             Dnp3Packet::try_from(header_crc.as_slice()),
             Err(Dnp3ParseError::HeaderCrcMismatch { actual: 0x0345, .. })
-        ));
+        );
         let mut block_crc = bytes.clone();
         block_crc[12] ^= 0x01;
-        assert!(matches!(
+        std::assert_matches!(
             Dnp3Packet::try_from(block_crc.as_slice()),
             Err(Dnp3ParseError::BlockCrcMismatch {
                 block: 0,
                 actual: 0xac42,
                 ..
             })
-        ));
+        );
         let mut short_length = bytes.clone();
         short_length[2] = 4;
         assert_eq!(

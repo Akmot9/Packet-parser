@@ -861,10 +861,10 @@ mod tests {
         );
         let mut tpdu = bytes.clone();
         tpdu[5] = 0x80;
-        assert!(matches!(
+        std::assert_matches!(
             RdpPacket::try_from(tpdu.as_slice()),
             Err(RdpParseError::UnexpectedTpdu(0x80))
-        ));
+        );
         let mut negotiation = bytes.clone();
         negotiation[41] = 9;
         assert_eq!(
@@ -886,10 +886,10 @@ mod tests {
             RdpPacket::try_from(choice.as_slice()),
             Err(RdpParseError::UnknownMcsPdu(63))
         );
-        assert!(matches!(
+        std::assert_matches!(
             RdpPacket::try_from(&b"\x03\x00\x00\x05\x02\xf0\x80"[..]),
             Err(RdpParseError::TpktTooShort(5))
-        ));
+        );
         assert!(RdpPacket::try_from(&[][..]).is_err());
     }
 }

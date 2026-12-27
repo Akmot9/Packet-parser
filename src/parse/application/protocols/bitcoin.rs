@@ -255,10 +255,7 @@ mod tests {
             0x5D, 0xF6, 0xE0, 0xE2, // Checksum (example)
         ];
         let err = BitcoinPacket::try_from(invalid_magic_number.as_slice()).unwrap_err();
-        assert!(matches!(
-            err,
-            BitcoinError::InvalidMagic { magic: 0xD9B4BE99 }
-        ));
+        std::assert_matches!(err, BitcoinError::InvalidMagic { magic: 0xD9B4BE99 });
     }
 
     #[test]
@@ -283,10 +280,7 @@ mod tests {
         ];
 
         let err = BitcoinPacket::try_from(invalid_length.as_slice()).unwrap_err();
-        assert!(matches!(
-            err,
-            BitcoinError::LengthMismatch { declared: 5, .. }
-        ));
+        std::assert_matches!(err, BitcoinError::LengthMismatch { declared: 5, .. });
     }
 
     #[test]
@@ -302,10 +296,7 @@ mod tests {
         packet.push(0x01); // un seul octet de payload
 
         let err = BitcoinPacket::try_from(packet.as_slice()).unwrap_err();
-        assert!(matches!(
-            err,
-            BitcoinError::LengthMismatch { declared: 1000, .. }
-        ));
+        std::assert_matches!(err, BitcoinError::LengthMismatch { declared: 1000, .. });
     }
 
     #[test]
@@ -318,7 +309,7 @@ mod tests {
             0x00, 0x00, 0x00, 0x00, // Checksum (dummy)
         ];
         let err = BitcoinPacket::try_from(packet.as_slice()).unwrap_err();
-        assert!(matches!(err, BitcoinError::InvalidCommandBytes));
+        std::assert_matches!(err, BitcoinError::InvalidCommandBytes);
     }
 
     #[test]
@@ -331,7 +322,7 @@ mod tests {
             0x00, 0x00, 0x00, 0x00, // Checksum (dummy)
         ];
         let err = BitcoinPacket::try_from(packet.as_slice()).unwrap_err();
-        assert!(matches!(err, BitcoinError::NonZeroPaddingAfterNull));
+        std::assert_matches!(err, BitcoinError::NonZeroPaddingAfterNull);
     }
 
     #[test]

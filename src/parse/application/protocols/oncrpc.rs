@@ -624,10 +624,10 @@ mod tests {
         ));
         // Le meme appel sous sa vraie marque, coupe par le segment : trop
         // court, sans plus.
-        assert!(matches!(
+        std::assert_matches!(
             OncRpcRecord::try_from(&whole[..4 + 24]),
             Err(OncRpcError::TooShort { .. })
-        ));
+        );
 
         // La marque se juge contre le message des qu'il se lit, meme coupe.
         // Douze octets d'un appel annonce a 24 : un appel en fait 40.

@@ -253,35 +253,35 @@ mod tests {
     #[test]
     fn test_validate_dhcp_min_length_too_short() {
         let payload = vec![0u8; DHCP_MIN_LEN - 1];
-        assert!(matches!(
+        std::assert_matches!(
             validate_dhcp_min_length(&payload),
             Err(DhcpParseError::PacketTooShort {
                 expected: DHCP_MIN_LEN,
                 actual: 235
             })
-        ));
+        );
 
-        assert!(matches!(
+        std::assert_matches!(
             validate_dhcp_min_length(&[]),
             Err(DhcpParseError::PacketTooShort {
                 expected: DHCP_MIN_LEN,
                 actual: 0
             })
-        ));
+        );
     }
 
     #[test]
     fn test_validate_operation() {
         assert!(validate_operation(1).is_ok());
         assert!(validate_operation(2).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_operation(0),
             Err(DhcpParseError::InvalidOperation { op: 0 })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             validate_operation(3),
             Err(DhcpParseError::InvalidOperation { op: 3 })
-        ));
+        );
     }
 
     #[test]
@@ -297,18 +297,18 @@ mod tests {
         assert!(validate_hardware_type(DHCP_HTYPE_IANA_MAX).is_ok()); // HFI
 
         // 0 (reserve) et valeurs non assignees : refuses
-        assert!(matches!(
+        std::assert_matches!(
             validate_hardware_type(0),
             Err(DhcpParseError::UnsupportedHardwareType { htype: 0 })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             validate_hardware_type(DHCP_HTYPE_IANA_MAX + 1),
             Err(DhcpParseError::UnsupportedHardwareType { htype: 38 })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             validate_hardware_type(255),
             Err(DhcpParseError::UnsupportedHardwareType { htype: 255 })
-        ));
+        );
     }
 
     #[test]
@@ -318,15 +318,15 @@ mod tests {
         // Cookie RFC 2131 en tete : accepte
         assert!(validate_magic_cookie(&[0x63, 0x82, 0x53, 0x63, 0x35, 0x01, 0x01]).is_ok());
         // Trop court pour contenir le cookie : rejete
-        assert!(matches!(
+        std::assert_matches!(
             validate_magic_cookie(&[0x63, 0x82]),
             Err(DhcpParseError::InvalidMagicCookie)
-        ));
+        );
         // Mauvais cookie : rejete
-        assert!(matches!(
+        std::assert_matches!(
             validate_magic_cookie(&[0xde, 0xad, 0xbe, 0xef, 0x00]),
             Err(DhcpParseError::InvalidMagicCookie)
-        ));
+        );
     }
 
     #[test]
@@ -339,24 +339,24 @@ mod tests {
         // 0 passe ici : `validate_hardware_consistency` le reserve a
         // InfiniBand et IEEE 1394 (#303). Au-dela de la zone chaddr : refuse.
         assert!(validate_hardware_address_length(0).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_hardware_address_length(17),
             Err(DhcpParseError::InvalidHardwareAddressLength { hlen: 17 })
-        ));
+        );
     }
 
     #[test]
     fn test_validate_hardware_consistency() {
         // Ethernet impose hlen=6
         assert!(validate_hardware_consistency(1, 6).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_hardware_consistency(1, 8),
             Err(DhcpParseError::InvalidHardwareAddressLength { hlen: 8 })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             validate_hardware_consistency(1, 16),
             Err(DhcpParseError::InvalidHardwareAddressLength { hlen: 16 })
-        ));
+        );
 
         // Les autres types acceptent tout hlen deja borne 1..=16
         assert!(validate_hardware_consistency(6, 6).is_ok()); // IEEE 802
@@ -368,10 +368,10 @@ mod tests {
         assert!(validate_hardware_consistency(32, 0).is_ok());
         assert!(validate_hardware_consistency(24, 0).is_ok());
         for htype in [1, 6, 20] {
-            assert!(matches!(
+            std::assert_matches!(
                 validate_hardware_consistency(htype, 0),
                 Err(DhcpParseError::InvalidHardwareAddressLength { hlen: 0 })
-            ));
+            );
         }
     }
 
@@ -380,10 +380,10 @@ mod tests {
         assert!(validate_unused_chaddr(0, &[0; 16]).is_ok());
         let mut chaddr = [0; 16];
         chaddr[15] = 1;
-        assert!(matches!(
+        std::assert_matches!(
             validate_unused_chaddr(0, &chaddr),
             Err(DhcpParseError::InvalidHardwareAddressLength { hlen: 0 })
-        ));
+        );
         assert!(validate_unused_chaddr(6, &chaddr).is_ok());
     }
 
@@ -415,10 +415,10 @@ mod tests {
     fn test_extract_operation() {
         assert_eq!(extract_operation(1), Ok(1));
         assert_eq!(extract_operation(2), Ok(2));
-        assert!(matches!(
+        std::assert_matches!(
             extract_operation(3),
             Err(DhcpParseError::InvalidOperation { op: 3 })
-        ));
+        );
     }
 
     #[test]
@@ -426,14 +426,14 @@ mod tests {
         assert_eq!(extract_hardware_type(1), Ok(1));
         assert_eq!(extract_hardware_type(6), Ok(6));
         assert_eq!(extract_hardware_type(20), Ok(20));
-        assert!(matches!(
+        std::assert_matches!(
             extract_hardware_type(0),
             Err(DhcpParseError::UnsupportedHardwareType { htype: 0 })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             extract_hardware_type(38),
             Err(DhcpParseError::UnsupportedHardwareType { htype: 38 })
-        ));
+        );
     }
 
     #[test]
@@ -441,10 +441,10 @@ mod tests {
         assert_eq!(extract_hardware_address_length(6), Ok(6));
         assert_eq!(extract_hardware_address_length(16), Ok(16));
         assert_eq!(extract_hardware_address_length(0), Ok(0));
-        assert!(matches!(
+        std::assert_matches!(
             extract_hardware_address_length(17),
             Err(DhcpParseError::InvalidHardwareAddressLength { hlen: 17 })
-        ));
+        );
     }
 
     #[test]
@@ -456,80 +456,80 @@ mod tests {
     #[test]
     fn test_extract_xid() {
         assert_eq!(extract_xid(&[0x39, 0x03, 0xF3, 0x26]), Ok(0x3903F326));
-        assert!(matches!(
+        std::assert_matches!(
             extract_xid(&[0x39, 0x03]),
             Err(DhcpParseError::PacketTooShort {
                 expected: 4,
                 actual: 2
             })
-        ));
+        );
     }
 
     #[test]
     fn test_extract_secs_and_flags() {
         assert_eq!(extract_secs(&[0x00, 0x0A]), Ok(10));
         assert_eq!(extract_flags(&[0x80, 0x00]), Ok(0x8000));
-        assert!(matches!(
+        std::assert_matches!(
             extract_secs(&[0x00]),
             Err(DhcpParseError::PacketTooShort {
                 expected: 2,
                 actual: 1
             })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             extract_flags(&[]),
             Err(DhcpParseError::PacketTooShort {
                 expected: 2,
                 actual: 0
             })
-        ));
+        );
     }
 
     #[test]
     fn test_extract_ipv4_addr() {
         assert_eq!(extract_ipv4_addr(&[192, 168, 0, 10]), Ok([192, 168, 0, 10]));
-        assert!(matches!(
+        std::assert_matches!(
             extract_ipv4_addr(&[192, 168]),
             Err(DhcpParseError::PacketTooShort {
                 expected: 4,
                 actual: 2
             })
-        ));
+        );
     }
 
     #[test]
     fn test_extract_chaddr() {
         let bytes = [0xABu8; 16];
         assert_eq!(extract_chaddr(&bytes), Ok(&bytes));
-        assert!(matches!(
+        std::assert_matches!(
             extract_chaddr(&bytes[..8]),
             Err(DhcpParseError::PacketTooShort {
                 expected: 16,
                 actual: 8
             })
-        ));
+        );
     }
 
     #[test]
     fn test_extract_sname_and_file() {
         let sname = [0u8; 64];
         assert_eq!(extract_sname(&sname), Ok(&sname));
-        assert!(matches!(
+        std::assert_matches!(
             extract_sname(&sname[..10]),
             Err(DhcpParseError::PacketTooShort {
                 expected: 64,
                 actual: 10
             })
-        ));
+        );
 
         let file = [0u8; 128];
         assert_eq!(extract_file(&file), Ok(&file));
-        assert!(matches!(
+        std::assert_matches!(
             extract_file(&file[..0]),
             Err(DhcpParseError::PacketTooShort {
                 expected: 128,
                 actual: 0
             })
-        ));
+        );
     }
 }

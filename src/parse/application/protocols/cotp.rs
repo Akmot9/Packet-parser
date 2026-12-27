@@ -800,7 +800,7 @@ mod tests {
 
         let (header, bytes_parsed) = CotpHeader::from_bytes(&data).unwrap();
         assert_eq!(bytes_parsed, data.len());
-        assert!(matches!(header.pdu_type, CotpPduType::ConnectionConfirm));
+        std::assert_matches!(header.pdu_type, CotpPduType::ConnectionConfirm);
         assert_eq!(header.dst_ref, 0x0001);
         assert_eq!(header.src_ref, 0x0003);
 
@@ -825,34 +825,16 @@ mod tests {
 
     #[test]
     fn test_pdu_type_from_u8() {
-        assert!(matches!(CotpPduType::from(0xF0), CotpPduType::Data));
-        assert!(matches!(
-            CotpPduType::from(0xE0),
-            CotpPduType::ConnectionRequest
-        ));
-        assert!(matches!(
-            CotpPduType::from(0xD0),
-            CotpPduType::ConnectionConfirm
-        ));
-        assert!(matches!(
-            CotpPduType::from(0x80),
-            CotpPduType::DisconnectRequest
-        ));
-        assert!(matches!(
-            CotpPduType::from(0xC0),
-            CotpPduType::DisconnectConfirm
-        ));
-        assert!(matches!(CotpPduType::from(0x70), CotpPduType::TpduError));
-        assert!(matches!(
-            CotpPduType::from(0xE5),
-            CotpPduType::ConnectionRequest
-        ));
-        assert!(matches!(
-            CotpPduType::from(0xDF),
-            CotpPduType::ConnectionConfirm
-        ));
-        assert!(matches!(CotpPduType::from(0xF1), CotpPduType::Other(0xF1)));
-        assert!(matches!(CotpPduType::from(0x42), CotpPduType::Other(0x42)));
+        std::assert_matches!(CotpPduType::from(0xF0), CotpPduType::Data);
+        std::assert_matches!(CotpPduType::from(0xE0), CotpPduType::ConnectionRequest);
+        std::assert_matches!(CotpPduType::from(0xD0), CotpPduType::ConnectionConfirm);
+        std::assert_matches!(CotpPduType::from(0x80), CotpPduType::DisconnectRequest);
+        std::assert_matches!(CotpPduType::from(0xC0), CotpPduType::DisconnectConfirm);
+        std::assert_matches!(CotpPduType::from(0x70), CotpPduType::TpduError);
+        std::assert_matches!(CotpPduType::from(0xE5), CotpPduType::ConnectionRequest);
+        std::assert_matches!(CotpPduType::from(0xDF), CotpPduType::ConnectionConfirm);
+        std::assert_matches!(CotpPduType::from(0xF1), CotpPduType::Other(0xF1));
+        std::assert_matches!(CotpPduType::from(0x42), CotpPduType::Other(0x42));
     }
 
     #[test]
@@ -861,11 +843,11 @@ mod tests {
 
         let (header, bytes_parsed) = CotpHeader::from_bytes(&data).unwrap();
         assert_eq!(bytes_parsed, data.len());
-        assert!(matches!(header.pdu_type, CotpPduType::Data));
+        std::assert_matches!(header.pdu_type, CotpPduType::Data);
         assert_eq!(header.dst_ref, 0);
         assert_eq!(header.src_ref, 0);
-        assert!(matches!(header.parameters[0], CotpParameter::TpduNumber(5)));
-        assert!(matches!(header.parameters[1], CotpParameter::Eot(true)));
+        std::assert_matches!(header.parameters[0], CotpParameter::TpduNumber(5));
+        std::assert_matches!(header.parameters[1], CotpParameter::Eot(true));
     }
 
     #[test]
@@ -875,9 +857,9 @@ mod tests {
         let (header, bytes_parsed) = CotpHeader::from_bytes(&data).unwrap();
 
         assert_eq!(bytes_parsed, 3);
-        assert!(matches!(header.pdu_type, CotpPduType::Data));
-        assert!(matches!(header.parameters[0], CotpParameter::TpduNumber(0)));
-        assert!(matches!(header.parameters[1], CotpParameter::Eot(true)));
+        std::assert_matches!(header.pdu_type, CotpPduType::Data);
+        std::assert_matches!(header.parameters[0], CotpParameter::TpduNumber(0));
+        std::assert_matches!(header.parameters[1], CotpParameter::Eot(true));
     }
 
     #[test]
@@ -891,7 +873,7 @@ mod tests {
         ];
 
         let header = CotpHeader::try_from(&data[..]).unwrap();
-        assert!(matches!(header.pdu_type, CotpPduType::ConnectionRequest));
+        std::assert_matches!(header.pdu_type, CotpPduType::ConnectionRequest);
         assert_eq!(header.class, 2);
         assert!(header.extended_formats);
         assert!(header.no_explicit_flow_control);
@@ -927,42 +909,42 @@ mod tests {
             0xC0, 0x02, 0x09, 0x0A,
         ];
 
-        assert!(matches!(
+        std::assert_matches!(
             CotpHeader::from_bytes(&data),
             Err(CotpParseError::InvalidParameterValueLength {
                 code: 0xC0,
                 expected: 1,
                 actual: 2
             })
-        ));
+        );
     }
 
     #[test]
     fn test_packet_too_short() {
-        assert!(matches!(
+        std::assert_matches!(
             CotpHeader::from_bytes(&[0x02]),
             Err(CotpParseError::PacketTooShort { .. })
-        ));
+        );
     }
 
     #[test]
     fn test_declared_length_exceeds_packet() {
         // length déclare 0x20 octets, paquet bien plus court
         let data = [0x20, 0xF0, 0xC0, 0x01, 0x05, 0x80, 0x00];
-        assert!(matches!(
+        std::assert_matches!(
             CotpHeader::from_bytes(&data),
             Err(CotpParseError::LengthExceedsPacket { .. })
-        ));
+        );
     }
 
     #[test]
     fn test_connection_header_too_short() {
         // CR avec length trop courte pour contenir refs + class
         let data = [0x04, 0xE0, 0x00, 0x01, 0x00, 0x02, 0x00];
-        assert!(matches!(
+        std::assert_matches!(
             CotpHeader::from_bytes(&data),
             Err(CotpParseError::FixedHeaderTooShort { pdu: "CR", .. })
-        ));
+        );
     }
 
     #[test]
@@ -973,10 +955,10 @@ mod tests {
             0x00, 0x01, 0x00, 0x03, 0x00, // refs + class
             0xC1, 0x0A, // param annonce 10 octets absents
         ];
-        assert!(matches!(
+        std::assert_matches!(
             CotpHeader::from_bytes(&data),
             Err(CotpParseError::ParameterLengthExceedsPacket { .. })
-        ));
+        );
     }
 
     #[test]
@@ -988,22 +970,22 @@ mod tests {
             0x00, 0x01, 0x00, 0x03, 0x00, // refs + class
             0xC1, // début de paramètre tronqué
         ];
-        assert!(matches!(
+        std::assert_matches!(
             CotpHeader::from_bytes(&data),
             Err(CotpParseError::ParameterHeaderTruncated { offset: 7 })
-        ));
+        );
     }
 
     #[test]
     fn test_rejects_non_standard_data_header_length() {
         let data = [0x03, 0xF0, 0x80, 0x00];
-        assert!(matches!(
+        std::assert_matches!(
             CotpHeader::from_bytes(&data),
             Err(CotpParseError::InvalidTpduHeaderLength {
                 pdu: "DT",
                 length: 3
             })
-        ));
+        );
     }
 
     #[test]
@@ -1120,13 +1102,13 @@ mod tests {
         );
 
         let invalid_dc = [0x08, 0xC0, 0x00, 0x01, 0x00, 0x02, 0xC0, 0x01, 0x07];
-        assert!(matches!(
+        std::assert_matches!(
             CotpHeader::from_bytes(&invalid_dc),
             Err(CotpParseError::UnexpectedParameterCode {
                 pdu: "DC",
                 code: 0xC0
             })
-        ));
+        );
     }
 
     #[test]
@@ -1138,10 +1120,9 @@ mod tests {
             (&[0x04, 0xC0, 0, 1, 0][..], "DC"),
             (&[0x03, 0x70, 0, 1][..], "ER"),
         ] {
-            assert!(matches!(
+            std::assert_matches!(
                 CotpHeader::from_bytes(data),
-                Err(CotpParseError::FixedHeaderTooShort { pdu: actual, .. }) if actual == pdu
-            ));
+                Err(CotpParseError::FixedHeaderTooShort { pdu: actual, .. }) if actual == pdu);
         }
     }
 
@@ -1168,13 +1149,13 @@ mod tests {
     #[test]
     fn connection_user_data_and_cr_total_size_are_bounded() {
         let class_zero_with_data = [0x06, 0xE0, 0, 0, 0, 1, 0, 0xAA];
-        assert!(matches!(
+        std::assert_matches!(
             CotpHeader::from_bytes(&class_zero_with_data),
             Err(CotpParseError::UserDataNotAllowed {
                 pdu: "CR",
                 class: 0
             })
-        ));
+        );
 
         let mut class_one = vec![0x06, 0xE0, 0, 0, 0, 1, 0x10];
         class_one.resize(7 + 32, 0xAA);
@@ -1187,21 +1168,21 @@ mod tests {
             32
         );
         class_one.push(0xAA);
-        assert!(matches!(
+        std::assert_matches!(
             CotpHeader::from_bytes(&class_one),
             Err(CotpParseError::UserDataTooLong { pdu: "CR", .. })
-        ));
+        );
 
         let mut oversized_cr = vec![0x06, 0xE0, 0, 0, 0, 1, 0x10];
         oversized_cr.resize(129, 0);
-        assert!(matches!(
+        std::assert_matches!(
             CotpHeader::from_bytes(&oversized_cr),
             Err(CotpParseError::PduTooLong {
                 pdu: "CR",
                 maximum: 128,
                 actual: 129
             })
-        ));
+        );
     }
 
     #[test]
@@ -1214,10 +1195,10 @@ mod tests {
         );
 
         let invalid_tpdu_size = [0x0A, 0xD0, 0, 1, 0, 2, 0, 0xC0, 0x02, 0x09, 0x0A];
-        assert!(matches!(
+        std::assert_matches!(
             CotpHeader::from_bytes(&invalid_tpdu_size),
             Err(CotpParseError::InvalidParameterValueLength { code: 0xC0, .. })
-        ));
+        );
     }
 
     #[test]
@@ -1279,13 +1260,13 @@ mod tests {
         );
 
         let unrelated = [0x08, 0xF0, 0, 1, 0x80, 0xAA, 0x02, 0x00, 0x00];
-        assert!(matches!(
+        std::assert_matches!(
             CotpHeader::from_bytes(&unrelated),
             Err(CotpParseError::UnexpectedParameterCode {
                 pdu: "DT",
                 code: 0xAA
             })
-        ));
+        );
     }
 
     #[test]
@@ -1301,21 +1282,21 @@ mod tests {
             Some(CotpNumberFormat::Extended)
         );
 
-        assert!(matches!(
+        std::assert_matches!(
             CotpHeader::from_bytes(&[0x04, 0x10, 0, 1, 0x02, 0xAA]),
             Err(CotpParseError::MissingEot { pdu: "ED" })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             CotpHeader::from_bytes(&[0x04, 0x10, 0, 1, 0x82]),
             Err(CotpParseError::UserDataTooShort { pdu: "ED", .. })
-        ));
+        );
 
         let mut too_long = vec![0x04, 0x10, 0, 1, 0x82];
         too_long.resize(5 + 17, 0);
-        assert!(matches!(
+        std::assert_matches!(
             CotpHeader::from_bytes(&too_long),
             Err(CotpParseError::UserDataTooLong { pdu: "ED", .. })
-        ));
+        );
     }
 
     #[test]
@@ -1329,14 +1310,14 @@ mod tests {
             .0;
         assert_eq!(extended.number_format, Some(CotpNumberFormat::Extended));
 
-        assert!(matches!(
+        std::assert_matches!(
             CotpHeader::from_bytes(&[0x04, 0x20, 0, 1, 0x85]),
             Err(CotpParseError::ReservedSequenceNumberBit { pdu: "EA" })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             CotpHeader::from_bytes(&[0x07, 0x20, 0, 1, 0x80, 0, 0, 5]),
             Err(CotpParseError::ReservedSequenceNumberBit { pdu: "EA" })
-        ));
+        );
     }
 
     #[test]
@@ -1358,14 +1339,8 @@ mod tests {
         ];
         let header = CotpHeader::from_bytes(&variable).unwrap().0;
         assert_eq!(header.parameters.len(), 3);
-        assert!(matches!(
-            header.parameters[1],
-            CotpParameter::Other(0x8A, _)
-        ));
-        assert!(matches!(
-            header.parameters[2],
-            CotpParameter::Other(0x8C, _)
-        ));
+        std::assert_matches!(header.parameters[1], CotpParameter::Other(0x8A, _));
+        std::assert_matches!(header.parameters[2], CotpParameter::Other(0x8C, _));
 
         let repeated_checksums = [0x0C, 0x61, 0, 1, 5, 0xC3, 0x02, 0, 1, 0xC3, 0x02, 0, 2];
         assert!(CotpHeader::from_bytes(&repeated_checksums).is_ok());
@@ -1373,39 +1348,39 @@ mod tests {
 
     #[test]
     fn ak_rejects_reserved_bits_wrong_codes_and_wrong_lengths() {
-        assert!(matches!(
+        std::assert_matches!(
             CotpHeader::from_bytes(&[0x04, 0x61, 0, 1, 0x85]),
             Err(CotpParseError::ReservedSequenceNumberBit { pdu: "AK" })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             CotpHeader::from_bytes(&[0x09, 0x61, 0, 1, 0, 0, 0, 5, 0, 1]),
             Err(CotpParseError::InvalidExtendedCreditCode { pdu: "AK", .. })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             CotpHeader::from_bytes(&[0x09, 0x60, 0, 1, 0x80, 0, 0, 5, 0, 1]),
             Err(CotpParseError::ReservedSequenceNumberBit { pdu: "AK" })
-        ));
+        );
 
         let wrong_code = [0x08, 0x61, 0, 1, 5, 0x8B, 0x02, 0, 1];
-        assert!(matches!(
+        std::assert_matches!(
             CotpHeader::from_bytes(&wrong_code),
             Err(CotpParseError::UnexpectedParameterCode {
                 pdu: "AK",
                 code: 0x8B
             })
-        ));
+        );
         let wrong_length = [0x08, 0x61, 0, 1, 5, 0x8C, 0x02, 0, 1];
-        assert!(matches!(
+        std::assert_matches!(
             CotpHeader::from_bytes(&wrong_length),
             Err(CotpParseError::InvalidParameterValueLength { code: 0x8C, .. })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             CotpHeader::from_bytes(&[0x05, 0x60, 0, 1, 5, 0]),
             Err(CotpParseError::InvalidTpduHeaderLength {
                 pdu: "AK",
                 length: 5
             })
-        ));
+        );
     }
 
     #[test]
@@ -1420,30 +1395,30 @@ mod tests {
         assert_eq!(extended.credit, Some(16));
         assert_eq!(extended.number_format, Some(CotpNumberFormat::Extended));
 
-        assert!(matches!(
+        std::assert_matches!(
             CotpHeader::from_bytes(&[0x08, 0x5F, 0, 1, 5, 0xC3, 2, 0, 0]),
             Err(CotpParseError::InvalidTpduHeaderLength {
                 pdu: "RJ",
                 length: 8
             })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             CotpHeader::from_bytes(&[0x09, 0x51, 0, 1, 0, 0, 0, 5, 0, 16]),
             Err(CotpParseError::InvalidExtendedCreditCode { pdu: "RJ", .. })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             CotpHeader::from_bytes(&[0x04, 0x50, 0, 1, 0x80]),
             Err(CotpParseError::ReservedSequenceNumberBit { pdu: "RJ" })
-        ));
+        );
     }
 
     #[test]
     fn li_zero_and_255_are_rejected_before_indexing() {
         for data in [[0x00, 0xF0], [0xFF, 0xF0]] {
-            assert!(matches!(
+            std::assert_matches!(
                 CotpHeader::from_bytes(&data),
                 Err(CotpParseError::InvalidLengthIndicator { .. })
-            ));
+            );
         }
     }
 

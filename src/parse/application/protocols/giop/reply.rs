@@ -211,10 +211,10 @@ mod tests {
         ] {
             assert_eq!(GiopReplyStatus::from_wire(raw, 2), Ok(expected));
         }
-        assert!(matches!(
+        std::assert_matches!(
             GiopReplyStatus::from_wire(6, 2),
             Err(GiopParseError::UnknownReplyStatus { status: 6, .. })
-        ));
+        );
     }
 
     /// Un Reply 1.0 ou 1.1 annoncant un statut que seul GIOP 1.2 definit est
@@ -324,13 +324,13 @@ mod tests {
         let mut body = Vec::new();
         body.extend_from_slice(&1u32.to_be_bytes());
         body.extend_from_slice(&9u32.to_be_bytes());
-        assert!(matches!(
+        std::assert_matches!(
             GiopReply::parse(&body, false),
             Err(GiopParseError::UnknownReplyStatus { status: 9, .. })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             GiopReply::parse(&[0xDE, 0xAD], false),
             Err(GiopParseError::UnexpectedEof)
-        ));
+        );
     }
 }

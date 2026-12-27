@@ -495,22 +495,22 @@ mod tests {
     #[test]
     fn minimum_and_declared_lengths_are_checked() {
         assert!(validate_min_len(&[0x01, 0x42]).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_min_len(&[0x01]),
             Err(CotpParseError::PacketTooShort {
                 expected: 2,
                 actual: 1
             })
-        ));
+        );
         assert!(validate_declared_len(10, 10).is_ok());
         assert!(validate_declared_len(10, 5).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_declared_len(5, 10),
             Err(CotpParseError::LengthExceedsPacket {
                 declared: 10,
                 actual: 5
             })
-        ));
+        );
     }
 
     #[test]
@@ -527,55 +527,55 @@ mod tests {
     #[test]
     fn fixed_header_guards_report_the_expected_layout() {
         assert!(validate_connection_header_len(7, 7).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_connection_header_len(5, 7),
             Err(CotpParseError::ConnectionHeaderTooShort {
                 expected: 7,
                 actual: 5
             })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             validate_fixed_header_len(5, 6, "DC"),
             Err(CotpParseError::FixedHeaderTooShort {
                 pdu: "DC",
                 expected: 6,
                 actual: 5
             })
-        ));
+        );
     }
 
     #[test]
     fn parameter_bounds_are_checked_without_overflow() {
         assert!(validate_parameter_header(9, 7).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_parameter_header(8, 7),
             Err(CotpParseError::ParameterHeaderTruncated { offset: 7 })
-        ));
+        );
         assert!(validate_parameter_len(10, 6, 2).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_parameter_len(10, 6, 3),
             Err(CotpParseError::ParameterLengthExceedsPacket {
                 offset: 6,
                 declared: 3,
                 available: 2
             })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             checked_offset(usize::MAX, 1, "test"),
             Err(CotpParseError::LengthOverflow { context: "test" })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             validate_parameter_header(usize::MAX, usize::MAX),
             Err(CotpParseError::LengthOverflow {
                 context: "parameter header"
             })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             validate_parameter_len(usize::MAX, usize::MAX - 2, 1),
             Err(CotpParseError::LengthOverflow {
                 context: "parameter value end"
             })
-        ));
+        );
     }
 
     #[test]
@@ -593,55 +593,55 @@ mod tests {
             (4, true, false)
         );
 
-        assert!(matches!(
+        std::assert_matches!(
             validate_cr_cc_class_options(0x50, 0),
             Err(CotpParseError::InvalidProtocolClass { class: 5 })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             validate_cr_cc_class_options(0x24, 0),
             Err(CotpParseError::ReservedClassOptionBits { value: 0x24 })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             validate_cr_cc_class_options(0x12, 0),
             Err(CotpParseError::InvalidClassOption { class: 1, .. })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             validate_cr_cc_class_options(0x31, 0),
             Err(CotpParseError::InvalidClassOption { class: 3, .. })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             validate_cr_cc_class_options(0x10, 1),
             Err(CotpParseError::InvalidInitialCredit {
                 class: 1,
                 credit: 1
             })
-        ));
+        );
     }
 
     #[test]
     fn connection_references_reject_zero_and_cr_destination_values() {
         assert!(validate_connection_references(CotpPduType::ConnectionRequest, 0, 1).is_ok());
         assert!(validate_connection_references(CotpPduType::ConnectionConfirm, 1, 2).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_connection_references(CotpPduType::ConnectionRequest, 1, 2),
             Err(CotpParseError::InvalidCrDestinationReference { .. })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             validate_connection_references(CotpPduType::ConnectionRequest, 0, 0),
             Err(CotpParseError::InvalidConnectionReference {
                 pdu: "CR",
                 field: "source",
                 ..
             })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             validate_connection_references(CotpPduType::ConnectionConfirm, 0, 1),
             Err(CotpParseError::InvalidConnectionReference {
                 pdu: "CC",
                 field: "destination",
                 ..
             })
-        ));
+        );
     }
 
     #[test]
@@ -658,29 +658,29 @@ mod tests {
         for cause in 0..=3 {
             assert!(validate_reject_cause(cause).is_ok());
         }
-        assert!(matches!(
+        std::assert_matches!(
             validate_reject_cause(4),
             Err(CotpParseError::InvalidRejectCause { cause: 4 })
-        ));
+        );
 
         assert!(validate_normal_sequence_number_high_bit("EA", 0x7F).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_normal_sequence_number_high_bit("EA", 0x80),
             Err(CotpParseError::ReservedSequenceNumberBit { pdu: "EA" })
-        ));
+        );
         assert!(validate_sequence_number_high_bit("AK", 0x7FFF_FFFF).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_sequence_number_high_bit("AK", 0x8000_0000),
             Err(CotpParseError::ReservedSequenceNumberBit { pdu: "AK" })
-        ));
+        );
         assert!(validate_extended_credit_code("RJ", 0x50).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_extended_credit_code("RJ", 0x51),
             Err(CotpParseError::InvalidExtendedCreditCode {
                 pdu: "RJ",
                 code: 0x51
             })
-        ));
+        );
     }
 
     #[test]
@@ -705,13 +705,13 @@ mod tests {
             assert!(validate_parameter_code(CotpPduType::ConnectionConfirm, code).is_ok());
         }
         assert!(validate_parameter_code(CotpPduType::ConnectionRequest, 0xAA).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_parameter_code(CotpPduType::ConnectionConfirm, 0xAA),
             Err(CotpParseError::UnexpectedParameterCode {
                 pdu: "CC",
                 code: 0xAA
             })
-        ));
+        );
 
         for pdu in [
             CotpPduType::DisconnectConfirm,
@@ -834,18 +834,18 @@ mod tests {
             parse_cotp_parameter(CotpPduType::ConnectionRequest, 0xAA, 7, &unknown).unwrap(),
             CotpParameter::Other(0xAA, &unknown)
         );
-        assert!(matches!(
+        std::assert_matches!(
             parse_cotp_parameter(CotpPduType::ConnectionConfirm, 0xC0, 7, &[0x09, 0x0A]),
             Err(CotpParseError::InvalidParameterValueLength { code: 0xC0, .. })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             parse_cotp_parameter(CotpPduType::ConnectionConfirm, 0xC0, 7, &[0x0E]),
             Err(CotpParseError::InvalidTpduSizeCode { code: 0x0E })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             parse_cotp_parameter(CotpPduType::ConnectionConfirm, 0xAA, 7, &[]),
             Err(CotpParseError::UnexpectedParameterCode { .. })
-        ));
+        );
     }
 
     #[test]
@@ -859,18 +859,18 @@ mod tests {
             extract_length_and_pdu_type(&[0x01, 0x42]).unwrap(),
             (1, CotpPduType::Other(0x42))
         );
-        assert!(matches!(
+        std::assert_matches!(
             extract_length_and_pdu_type(&[0x02]),
             Err(CotpParseError::PacketTooShort {
                 expected: 2,
                 actual: 1
             })
-        ));
+        );
         for length in [0, u8::MAX] {
-            assert!(matches!(
+            std::assert_matches!(
                 extract_length_and_pdu_type(&[length, 0x42]),
                 Err(CotpParseError::InvalidLengthIndicator { .. })
-            ));
+            );
         }
     }
 
@@ -882,27 +882,27 @@ mod tests {
             (0x0000, 0x0002, 2, true, true)
         );
         let data = [0x04, 0xE0, 0x00, 0x01, 0x00];
-        assert!(matches!(
+        std::assert_matches!(
             extract_connection_fields(&data, 2, 5),
             Err(CotpParseError::ConnectionHeaderTooShort {
                 expected: 7,
                 actual: 5
             })
-        ));
+        );
         let data = [0x06, 0xE0, 0x00];
-        assert!(matches!(
+        std::assert_matches!(
             extract_connection_fields(&data, 2, 7),
             Err(CotpParseError::LengthExceedsPacket {
                 declared: 7,
                 actual: 3
             })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             extract_connection_fields(&[], usize::MAX, 0),
             Err(CotpParseError::LengthOverflow {
                 context: "CR/CC fixed header"
             })
-        ));
+        );
     }
 
     #[test]
@@ -914,55 +914,55 @@ mod tests {
         assert_eq!(next_offset, 10);
 
         let data = [0x07, 0xD0, 0x00, 0x01, 0x00, 0x03, 0x00, 0xC1];
-        assert!(matches!(
+        std::assert_matches!(
             extract_parameter(&data, 7, 8, CotpPduType::ConnectionConfirm),
             Err(CotpParseError::ParameterHeaderTruncated { offset: 7 })
-        ));
+        );
 
         let data = [0x08, 0xD0, 0x00, 0x01, 0x00, 0x03, 0x00, 0xC1, 0x0A];
-        assert!(matches!(
+        std::assert_matches!(
             extract_parameter(&data, 7, 9, CotpPduType::ConnectionConfirm),
             Err(CotpParseError::ParameterLengthExceedsPacket {
                 offset: 7,
                 declared: 10,
                 available: 0
             })
-        ));
+        );
 
         let data = [0x09, 0xD0, 0x00, 0x01, 0x00, 0x03, 0x00];
-        assert!(matches!(
+        std::assert_matches!(
             extract_parameter(&data, 7, 10, CotpPduType::ConnectionConfirm),
             Err(CotpParseError::LengthExceedsPacket {
                 declared: 10,
                 actual: 7
             })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             extract_parameter(&[0], usize::MAX, 0, CotpPduType::ConnectionConfirm),
             Err(CotpParseError::LengthOverflow {
                 context: "parameter header"
             })
-        ));
+        );
     }
 
     #[test]
     fn user_data_limits_are_explicit() {
         assert!(validate_user_data("CR", Some(0), 0, 32).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_user_data("CR", Some(0), 1, 32),
             Err(CotpParseError::UserDataNotAllowed {
                 pdu: "CR",
                 class: 0
             })
-        ));
+        );
         assert!(validate_user_data("CC", Some(1), 32, 32).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_user_data("CC", Some(1), 33, 32),
             Err(CotpParseError::UserDataTooLong {
                 pdu: "CC",
                 maximum: 32,
                 actual: 33
             })
-        ));
+        );
     }
 }

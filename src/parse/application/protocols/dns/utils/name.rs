@@ -319,10 +319,10 @@ mod tests {
 
         let result = parse_dns_name(&data, 2);
 
-        assert!(matches!(
+        std::assert_matches!(
             result,
             Err(DnsQueryParseError::InvalidCompressionPointer(_))
-        ));
+        );
     }
 
     #[test]
@@ -331,10 +331,10 @@ mod tests {
 
         let result = parse_dns_name(&data, 0);
 
-        assert!(matches!(
+        std::assert_matches!(
             result,
             Err(DnsQueryParseError::InvalidCompressionPointer(_))
-        ));
+        );
     }
 
     #[test]
@@ -343,10 +343,7 @@ mod tests {
 
         let result = parse_dns_name(&data, 0);
 
-        assert!(matches!(
-            result,
-            Err(DnsQueryParseError::ReservedLabelType(_))
-        ));
+        std::assert_matches!(result, Err(DnsQueryParseError::ReservedLabelType(_)));
     }
 
     #[test]
@@ -355,7 +352,7 @@ mod tests {
 
         let result = parse_dns_name(&data, 0);
 
-        assert!(matches!(result, Err(DnsQueryParseError::OutOfBoundParse)));
+        std::assert_matches!(result, Err(DnsQueryParseError::OutOfBoundParse));
     }
 
     /// RFC 1035 §3.1 : 255 octets sur le fil au plus, label racine compris
@@ -378,7 +375,7 @@ mod tests {
 
         let result = parse_dns_name(&too_long, 0);
 
-        assert!(matches!(result, Err(DnsQueryParseError::OutOfBoundParse)));
+        std::assert_matches!(result, Err(DnsQueryParseError::OutOfBoundParse));
     }
 
     /// #184 : la borne porte sur le nom developpe, pointeurs suivis. Un
@@ -408,7 +405,7 @@ mod tests {
 
         let result = parse_dns_name(&pointing(60), 200);
 
-        assert!(matches!(result, Err(DnsQueryParseError::OutOfBoundParse)));
+        std::assert_matches!(result, Err(DnsQueryParseError::OutOfBoundParse));
     }
 
     /// La forme de presentation d'un label hors UTF-8 (RFC 1035 §5.1), pour
@@ -480,10 +477,7 @@ mod tests {
         let mut offset = 0;
         let result = parse_resource_record(&data, &mut offset);
 
-        assert!(matches!(
-            result,
-            Err(DnsQueryParseError::InsufficientData { .. })
-        ));
+        std::assert_matches!(result, Err(DnsQueryParseError::InsufficientData { .. }));
     }
 
     #[test]

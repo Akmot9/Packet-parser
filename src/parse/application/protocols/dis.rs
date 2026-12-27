@@ -785,7 +785,7 @@ mod tests {
         assert_eq!(pdu.header.protocol_family, 5);
         assert_eq!(pdu.header.length, 48);
         assert_eq!(pdu.raw.len(), 48);
-        assert!(matches!(pdu.body, DisBody::Opaque(body) if body.len() == 36));
+        std::assert_matches!(pdu.body, DisBody::Opaque(body) if body.len() == 36);
         assert_eq!(packet.trailing.len(), 112);
     }
 
@@ -868,13 +868,13 @@ mod tests {
     #[test]
     fn test_rejects_bad_headers() {
         let bytes = hex::decode(V7_TRANSMITTER).unwrap();
-        assert!(matches!(
+        std::assert_matches!(
             DisPacket::try_from(&bytes[..8]),
             Err(DisParseError::Truncated {
                 expected: 12,
                 actual: 8
             })
-        ));
+        );
         let mut version = bytes.clone();
         version[0] = 8;
         assert_eq!(

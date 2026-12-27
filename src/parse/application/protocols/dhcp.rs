@@ -287,24 +287,24 @@ mod tests {
         // 235 bytes: one byte less than the fixed DHCP header.
         let payload = build_dhcp_payload(&[]);
         let truncated = &payload[..235];
-        assert!(matches!(
+        std::assert_matches!(
             DhcpPacket::try_from(truncated),
             Err(DhcpParseError::PacketTooShort {
                 expected: 236,
                 actual: 235
             })
-        ));
+        );
     }
 
     #[test]
     fn test_parse_dhcp_packet_empty_payload() {
-        assert!(matches!(
+        std::assert_matches!(
             DhcpPacket::try_from(&[][..]),
             Err(DhcpParseError::PacketTooShort {
                 expected: 236,
                 actual: 0
             })
-        ));
+        );
     }
 
     #[test]
@@ -346,16 +346,16 @@ mod tests {
         // Octets synthetiques : htype 0 (reserve) et htype non assigne.
         let mut payload = build_dhcp_payload(&[0x63, 0x82, 0x53, 0x63, 0xFF]);
         payload[1] = 0;
-        assert!(matches!(
+        std::assert_matches!(
             DhcpPacket::try_from(payload.as_slice()),
             Err(DhcpParseError::UnsupportedHardwareType { htype: 0 })
-        ));
+        );
 
         payload[1] = 100;
-        assert!(matches!(
+        std::assert_matches!(
             DhcpPacket::try_from(payload.as_slice()),
             Err(DhcpParseError::UnsupportedHardwareType { htype: 100 })
-        ));
+        );
     }
 
     #[test]
@@ -363,22 +363,22 @@ mod tests {
         // Octets synthetiques : hlen hors bornes ou incoherent avec htype.
         let mut payload = build_dhcp_payload(&[0x63, 0x82, 0x53, 0x63, 0xFF]);
         payload[2] = 0;
-        assert!(matches!(
+        std::assert_matches!(
             DhcpPacket::try_from(payload.as_slice()),
             Err(DhcpParseError::InvalidHardwareAddressLength { hlen: 0 })
-        ));
+        );
 
         payload[2] = 17; // depasse la zone chaddr de 16 octets
-        assert!(matches!(
+        std::assert_matches!(
             DhcpPacket::try_from(payload.as_slice()),
             Err(DhcpParseError::InvalidHardwareAddressLength { hlen: 17 })
-        ));
+        );
 
         payload[2] = 8; // htype=1 (Ethernet) exige hlen=6
-        assert!(matches!(
+        std::assert_matches!(
             DhcpPacket::try_from(payload.as_slice()),
             Err(DhcpParseError::InvalidHardwareAddressLength { hlen: 8 })
-        ));
+        );
     }
 
     #[test]

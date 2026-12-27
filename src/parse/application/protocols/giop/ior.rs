@@ -160,12 +160,12 @@ mod tests {
         body.extend_from_slice(&0xFFFF_FFFFu32.to_be_bytes()); // compte forge
 
         let mut cur = Cursor::new(&body, false);
-        assert!(matches!(
+        std::assert_matches!(
             Ior::parse(&mut cur),
             Err(GiopParseError::InvalidProfileCount {
                 count: 0xFFFF_FFFF,
                 available: 0
             })
-        ));
+        );
     }
 }

@@ -574,7 +574,7 @@ mod tests {
         assert_eq!(header.sequence_id, 1);
         assert_eq!(header.control_field, 1);
         assert_eq!(header.log_message_interval, 127);
-        assert!(matches!(message.body, PtpV2Body::DelayReq { .. }));
+        std::assert_matches!(message.body, PtpV2Body::DelayReq { .. });
         assert_eq!(message.tlvs.iter().count(), 0);
         assert!(message.trailing.is_empty());
     }
@@ -645,19 +645,19 @@ mod tests {
     fn message_length_shorter_than_the_body_is_refused() {
         let mut payload = bytes(NODEB_DELAY_REQ_FRAME_113);
         payload[3] = 43;
-        assert!(matches!(
+        std::assert_matches!(
             PtpPacket::try_from(payload.as_slice()),
             Err(PtpPacketParseError::InvalidMessageLength { declared: 43, .. })
-        ));
+        );
     }
 
     #[test]
     fn truncated_and_reserved_inputs_are_refused() {
         let payload = bytes(NODEB_DELAY_REQ_FRAME_113);
-        assert!(matches!(
+        std::assert_matches!(
             PtpPacket::try_from(&payload[..33]),
             Err(PtpPacketParseError::Truncated { .. })
-        ));
+        );
         let mut reserved = payload.clone();
         reserved[0] = 0x05;
         assert_eq!(

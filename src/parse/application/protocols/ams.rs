@@ -198,51 +198,51 @@ mod tests {
     #[test]
     fn test_header_too_short() {
         let bytes = [0u8; 31];
-        assert!(matches!(
+        std::assert_matches!(
             AmsPacket::try_from(&bytes[..]),
             Err(AmsParseError::HeaderTooShort {
                 expected: 32,
                 actual: 31
             })
-        ));
+        );
     }
 
     #[test]
     fn test_cb_data_mismatch() {
         // cb_data annonce 10 octets mais 4 fournis
         let bytes = build_ams(0x0001, 0x0004, 10, &[1, 2, 3, 4]);
-        assert!(matches!(
+        std::assert_matches!(
             AmsPacket::try_from(bytes.as_slice()),
             Err(AmsParseError::InvalidCbDataLength {
                 cb_data: 10,
                 actual: 4
             })
-        ));
+        );
     }
 
     #[test]
     fn test_unknown_command() {
         let bytes = build_ams(0x0000, 0x0004, 0, &[]);
-        assert!(matches!(
+        std::assert_matches!(
             AmsPacket::try_from(bytes.as_slice()),
             Err(AmsParseError::UnknownCommand(0))
-        ));
+        );
 
         let bytes = build_ams(0x000A, 0x0004, 0, &[]);
-        assert!(matches!(
+        std::assert_matches!(
             AmsPacket::try_from(bytes.as_slice()),
             Err(AmsParseError::UnknownCommand(0x000A))
-        ));
+        );
     }
 
     #[test]
     fn test_invalid_state_flags() {
         // bit réservé (0x0100) positionné ; 0x0010 est HIGH PRIORITY.
         let bytes = build_ams(0x0001, 0x0100, 0, &[]);
-        assert!(matches!(
+        std::assert_matches!(
             AmsPacket::try_from(bytes.as_slice()),
             Err(AmsParseError::InvalidStateFlags(0x0100))
-        ));
+        );
     }
 
     /// ADS Read Request construit a la main (#290) : en-tete AMS/TCP
@@ -310,30 +310,30 @@ mod tests {
         // Longueur plus courte que l'en-tete AMS.
         let mut bytes = ads_read_tcp();
         bytes[2] = 31;
-        assert!(matches!(
+        std::assert_matches!(
             AmsPacket::try_from_tcp(&bytes),
             Err(AmsParseError::HeaderTooShort {
                 expected: 32,
                 actual: 31
             })
-        ));
+        );
         // Longueur qui depasse le segment.
         bytes[2] = 45;
-        assert!(matches!(
+        std::assert_matches!(
             AmsPacket::try_from_tcp(&bytes),
             Err(AmsParseError::TcpLengthExceedsSegment {
                 length: 45,
                 available: 44
             })
-        ));
+        );
         // Longueur qui coupe les donnees que cbData annonce.
         bytes[2] = 43;
-        assert!(matches!(
+        std::assert_matches!(
             AmsPacket::try_from_tcp(&bytes),
             Err(AmsParseError::InvalidCbDataLength {
                 cb_data: 12,
                 actual: 11
             })
-        ));
+        );
     }
 }

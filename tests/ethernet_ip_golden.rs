@@ -117,7 +117,7 @@ fn real_list_identity_request_decodes_with_an_empty_body() {
     );
     assert_eq!(packet.header.options, 0);
 
-    assert!(matches!(packet.command_data, EtherNetIpCommandData::Empty));
+    std::assert_matches!(packet.command_data, EtherNetIpCommandData::Empty);
 }
 
 #[test]

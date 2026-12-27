@@ -522,10 +522,7 @@ mod tests {
     fn test_invalid_ntp_packet_length() {
         let short_payload = vec![0x1B, 0x00, 0x04];
         let result = NtpPacket::try_from(short_payload.as_slice());
-        assert!(matches!(
-            result,
-            Err(NtpPacketParseError::InvalidPacketLength)
-        ));
+        std::assert_matches!(result, Err(NtpPacketParseError::InvalidPacketLength));
     }
 
     #[test]
@@ -533,10 +530,7 @@ mod tests {
         // 47 bytes: one byte less than the minimum NTP packet size.
         let truncated = vec![0u8; 47];
         let result = NtpPacket::try_from(truncated.as_slice());
-        assert!(matches!(
-            result,
-            Err(NtpPacketParseError::InvalidPacketLength)
-        ));
+        std::assert_matches!(result, Err(NtpPacketParseError::InvalidPacketLength));
     }
 
     #[test]
@@ -548,10 +542,7 @@ mod tests {
             0x00, 0x00, 0xE1, 0x44, 0xC6, 0x71,
         ];
         let result = NtpPacket::try_from(invalid_version_payload.as_slice());
-        assert!(matches!(
-            result,
-            Err(NtpPacketParseError::InvalidVersion { .. })
-        ));
+        std::assert_matches!(result, Err(NtpPacketParseError::InvalidVersion { .. }));
     }
 
     #[test]
@@ -563,10 +554,7 @@ mod tests {
             0x00, 0x00, 0xE1, 0x44, 0xC6, 0x71,
         ];
         let result = NtpPacket::try_from(invalid_mode_payload.as_slice());
-        assert!(matches!(
-            result,
-            Err(NtpPacketParseError::InvalidMode { .. })
-        ));
+        std::assert_matches!(result, Err(NtpPacketParseError::InvalidMode { .. }));
     }
 
     /// The-Ultimate-PCAP.pcapng trame 11787 : reponse d'un serveur au
@@ -667,10 +655,10 @@ mod tests {
         assert_eq!(packet.poll_exponent(), -7);
         assert!(NtpPacket::is_blind_udp_match(&payload));
         payload[2] = (-8i8) as u8;
-        assert!(matches!(
+        std::assert_matches!(
             NtpPacket::try_from(payload.as_slice()),
             Err(NtpPacketParseError::InvalidPoll)
-        ));
+        );
     }
 
     #[test]
@@ -733,10 +721,7 @@ mod tests {
         // Invalid NTP packet (short length)
         let short_ntp_packet = vec![0x1B, 0x00, 0x04];
         let result = NtpPacket::try_from(short_ntp_packet.as_slice());
-        assert!(matches!(
-            result,
-            Err(NtpPacketParseError::InvalidPacketLength)
-        ));
+        std::assert_matches!(result, Err(NtpPacketParseError::InvalidPacketLength));
 
         // Invalid NTP packet (invalid version)
         let invalid_version_packet = vec![
@@ -746,9 +731,9 @@ mod tests {
             0x00, 0x00, 0xE1, 0x44, 0xC6, 0x71,
         ];
         let result = NtpPacket::try_from(invalid_version_packet.as_slice());
-        assert!(matches!(
+        std::assert_matches!(
             result,
             Err(NtpPacketParseError::InvalidVersion { version: _ })
-        ));
+        );
     }
 }

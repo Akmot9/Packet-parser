@@ -279,7 +279,7 @@ fn every_udp_datagram_matches_the_tshark_oracle() {
             let level = modbus_udp_level(&flow)
                 .unwrap_or_else(|| panic!("{name}:{number} : pas ModbusUDP"));
             let transport = level.transport.as_ref().expect("Modbus est sur UDP");
-            assert!(matches!(transport.protocol, TransportProtocol::Udp));
+            std::assert_matches!(transport.protocol, TransportProtocol::Udp);
             let payload = transport.payload.expect("un datagramme a un payload");
             assert_eq!(
                 &oracle_columns(

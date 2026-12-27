@@ -106,13 +106,13 @@ mod tests {
     fn test_udp_packet_too_short() {
         let data = [0x04, 0xD2, 0x00, 0x50]; // Only 4 bytes
         let result = UdpPacket::try_from(&data[..]);
-        assert!(matches!(
+        std::assert_matches!(
             result,
             Err(UdpError::PacketTooShort {
                 expected: 8,
                 actual: 4
             })
-        ));
+        );
     }
 
     #[test]
@@ -126,12 +126,12 @@ mod tests {
         ];
 
         let result = UdpPacket::try_from(&data[..]);
-        assert!(matches!(
+        std::assert_matches!(
             result,
             Err(UdpError::InvalidLength {
                 length: 16,
                 actual: 18
             })
-        ));
+        );
     }
 }

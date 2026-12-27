@@ -162,6 +162,7 @@ pub fn validate_pdu_type(tag: u8, version: SnmpVersion) -> Result<SnmpPduType, S
 }
 
 /// TLV BER lu par [`read_tlv`] : tag, valeur et encodage complet, empruntés au paquet.
+#[derive(Debug)]
 pub(crate) struct BerTlv<'a> {
     pub(crate) tag: u8,
     pub(crate) value: &'a [u8],
@@ -330,15 +331,15 @@ mod tests {
 
     #[test]
     fn extract_null_accepte_valeur_vide() {
-        assert!(matches!(extract_null(&[]), Ok(SnmpValue::Null)));
+        std::assert_matches!(extract_null(&[]), Ok(SnmpValue::Null));
     }
 
     #[test]
     fn extract_null_rejette_valeur_non_vide() {
-        assert!(matches!(
+        std::assert_matches!(
             extract_null(&[0x01]),
             Err(SnmpError::NonEmptyNull { length: 1 })
-        ));
+        );
     }
 
     #[test]
@@ -348,14 +349,14 @@ mod tests {
 
     #[test]
     fn extract_ip_address_rejette_mauvaise_longueur() {
-        assert!(matches!(
+        std::assert_matches!(
             extract_ip_address(&[192, 168, 1]),
             Err(SnmpError::InvalidIpAddressLength { actual: 3 })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             extract_ip_address(&[1, 2, 3, 4, 5]),
             Err(SnmpError::InvalidIpAddressLength { actual: 5 })
-        ));
+        );
     }
 
     #[test]
@@ -365,13 +366,13 @@ mod tests {
 
     #[test]
     fn validate_exception_empty_rejette_valeur_non_vide() {
-        assert!(matches!(
+        std::assert_matches!(
             validate_exception_empty(&[0x01], "no_such_object"),
             Err(SnmpError::NonEmptyException {
                 field: "no_such_object",
                 length: 1,
             })
-        ));
+        );
     }
 
     #[test]
@@ -382,13 +383,13 @@ mod tests {
 
     #[test]
     fn validate_v3_data_tag_rejette_autre_tag() {
-        assert!(matches!(
+        std::assert_matches!(
             validate_v3_data_tag(ASN1_INTEGER_TAG),
             Err(SnmpError::InvalidTag {
                 field: "v3_data",
                 expected: ASN1_SEQUENCE_TAG,
                 actual: ASN1_INTEGER_TAG,
             })
-        ));
+        );
     }
 }

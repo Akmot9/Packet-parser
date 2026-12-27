@@ -424,13 +424,13 @@ mod tests {
         // Une initiation d'un octet de trop, ou amputee.
         let mut payload = decode(PING_INITIATION);
         payload.push(0);
-        assert!(matches!(
+        std::assert_matches!(
             WireGuardPacket::try_from(payload.as_slice()),
             Err(WireGuardParseError::InvalidLength {
                 message_type: 1,
                 ..
             })
-        ));
+        );
         assert!(WireGuardPacket::try_from(&decode(PING_RESPONSE)[..91]).is_err());
         assert!(WireGuardPacket::try_from(&decode(PING_KEEPALIVE)[..31]).is_err());
     }

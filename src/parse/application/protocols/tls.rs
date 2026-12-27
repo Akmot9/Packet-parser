@@ -231,7 +231,7 @@ mod tests {
     fn test_invalid_content_type() {
         let invalid = vec![99, 3, 3, 0, 5, 1, 2, 3, 4, 5];
         let err = TlsPacket::try_from(invalid.as_slice()).unwrap_err();
-        assert!(matches!(err, TlsError::InvalidContentType(99)));
+        std::assert_matches!(err, TlsError::InvalidContentType(99));
     }
 
     #[test]
@@ -239,10 +239,7 @@ mod tests {
         // Handshake, version 3.9 (invalide)
         let invalid = vec![22, 3, 9, 0, 5, 1, 2, 3, 4, 5];
         let err = TlsPacket::try_from(invalid.as_slice()).unwrap_err();
-        assert!(matches!(
-            err,
-            TlsError::InvalidVersion { major: 3, minor: 9 }
-        ));
+        std::assert_matches!(err, TlsError::InvalidVersion { major: 3, minor: 9 });
     }
 
     #[test]
@@ -250,13 +247,13 @@ mod tests {
         // Handshake, TLS 1.2, length 6 mais seulement 5 octets de payload
         let invalid = vec![22, 3, 3, 0, 6, 1, 2, 3, 4, 5];
         let err = TlsPacket::try_from(invalid.as_slice()).unwrap_err();
-        assert!(matches!(
+        std::assert_matches!(
             err,
             TlsError::InconsistentLength {
                 declared: 6,
                 available: 5
             }
-        ));
+        );
     }
 
     #[test]
@@ -264,7 +261,7 @@ mod tests {
         // 4 octets seulement
         let short = vec![22, 3, 3, 0];
         let err = TlsPacket::try_from(short.as_slice()).unwrap_err();
-        assert!(matches!(err, TlsError::TooShort));
+        std::assert_matches!(err, TlsError::TooShort);
     }
 
     #[test]
@@ -454,13 +451,13 @@ mod tests {
         let truncated = &buf[..buf.len() - 1];
 
         let err = TlsPacket::try_from(truncated).unwrap_err();
-        assert!(matches!(
+        std::assert_matches!(
             err,
             TlsError::InconsistentLength {
                 declared: 512,
                 available: 511
             }
-        ));
+        );
         assert!(parse_tls_records(truncated).is_empty());
     }
 
@@ -483,7 +480,7 @@ mod tests {
     #[test]
     fn test_tls_content_type_from_u8_invalid_value() {
         let err = TlsContentType::try_from(0xFF).unwrap_err();
-        assert!(matches!(err, TlsError::InvalidContentType(0xFF)));
+        std::assert_matches!(err, TlsError::InvalidContentType(0xFF));
     }
 
     #[test]

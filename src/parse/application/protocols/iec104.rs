@@ -639,13 +639,13 @@ mod tests {
         // Le second APDU : controle lu, ASDU coupe avant son en-tete.
         let second = &packet.apdus[1];
         assert_eq!(second.length, 29);
-        assert!(matches!(
+        std::assert_matches!(
             second.format,
             ApciFormat::Information {
                 send_sequence: 2,
                 ..
             }
-        ));
+        );
         assert_eq!(second.asdu, None);
     }
 

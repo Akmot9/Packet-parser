@@ -1218,7 +1218,7 @@ fn packetflow_timing_records_total_on_success() {
 fn packetflow_timing_records_total_on_l2_error() {
     let (result, timing) = timed_parse(&[]);
 
-    assert!(matches!(
+    std::assert_matches!(
         result,
         Err(ParseError::InvalidLinkLayer(
             crate::LinkLayerError::Truncated {
@@ -1227,7 +1227,7 @@ fn packetflow_timing_records_total_on_l2_error() {
                 actual: 0
             }
         ))
-    ));
+    );
     assert_total_timing_is_recorded(timing);
     assert!(timing.l2_ns > 0);
     assert_eq!(timing.l3_ns, 0);

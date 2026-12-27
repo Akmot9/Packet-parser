@@ -160,24 +160,22 @@ mod tests {
         let min_express_len = HEADER_LEN + ETHERNET_HEADER_LEN + CRC_LEN;
 
         for len in 0..HEADER_LEN {
-            assert!(matches!(
+            std::assert_matches!(
                 Ieee8023brDecoder::decode(&bytes[..len]),
                 Err(ParseError::InvalidLinkLayer(LinkLayerError::Truncated {
                     link_type: LinkType::IEEE802_3BR,
                     required: HEADER_LEN,
                     actual,
-                })) if actual == len
-            ));
+                })) if actual == len);
         }
         for len in HEADER_LEN..min_express_len {
-            assert!(matches!(
+            std::assert_matches!(
                 Ieee8023brDecoder::decode(&bytes[..len]),
                 Err(ParseError::InvalidLinkLayer(LinkLayerError::Truncated {
                     link_type: LinkType::IEEE802_3BR,
                     required,
                     actual,
-                })) if required == min_express_len && actual == len
-            ));
+                })) if required == min_express_len && actual == len);
         }
     }
 
@@ -186,7 +184,7 @@ mod tests {
         let mut bytes = express(&[0x45, 0, 0, 20]);
         bytes[0] = 0xaa;
 
-        assert!(matches!(
+        std::assert_matches!(
             Ieee8023brDecoder::decode(&bytes),
             Err(ParseError::InvalidLinkLayer(
                 LinkLayerError::InvalidPreamble {
@@ -194,15 +192,15 @@ mod tests {
                     value: 0xaa,
                 }
             ))
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             Ieee8023brDecoder::decode(&[]),
             Err(ParseError::InvalidLinkLayer(LinkLayerError::Truncated {
                 link_type: LinkType::IEEE802_3BR,
                 required: HEADER_LEN,
                 actual: 0,
             }))
-        ));
+        );
     }
 
     #[test]
@@ -213,13 +211,13 @@ mod tests {
             let mut bytes = express(&[0x45, 0, 0, 20]);
             bytes[offset] = 0xaa;
 
-            assert!(matches!(
+            std::assert_matches!(
                 Ieee8023brDecoder::decode(&bytes),
                 Err(ParseError::InvalidLinkLayer(LinkLayerError::InvalidSmd {
                     link_type: LinkType::IEEE802_3BR,
                     smd: 0xaa,
                 }))
-            ));
+            );
         }
     }
 
@@ -228,13 +226,13 @@ mod tests {
         let mut bytes = express(&[0x45, 0, 0, 20]);
         bytes[MAX_PREAMBLE_LEN] = PREAMBLE_OCTET;
 
-        assert!(matches!(
+        std::assert_matches!(
             Ieee8023brDecoder::decode(&bytes),
             Err(ParseError::InvalidLinkLayer(LinkLayerError::InvalidSmd {
                 link_type: LinkType::IEEE802_3BR,
                 smd: PREAMBLE_OCTET,
             }))
-        ));
+        );
     }
 
     #[test]
@@ -243,13 +241,12 @@ mod tests {
             let mut bytes = express(&[0x45, 0, 0, 20]);
             bytes[MAX_PREAMBLE_LEN] = smd;
 
-            assert!(matches!(
+            std::assert_matches!(
                 Ieee8023brDecoder::decode(&bytes),
                 Err(ParseError::InvalidLinkLayer(LinkLayerError::PreemptibleFragment {
                     link_type: LinkType::IEEE802_3BR,
                     smd: reported,
-                })) if reported == smd
-            ));
+                })) if reported == smd);
         }
     }
 
@@ -258,12 +255,12 @@ mod tests {
         let mut bytes = express(&[0x45, 0, 0, 20]);
         bytes[MAX_PREAMBLE_LEN] = 0x00;
 
-        assert!(matches!(
+        std::assert_matches!(
             Ieee8023brDecoder::decode(&bytes),
             Err(ParseError::InvalidLinkLayer(LinkLayerError::InvalidSmd {
                 link_type: LinkType::IEEE802_3BR,
                 smd: 0x00,
             }))
-        ));
+        );
     }
 }

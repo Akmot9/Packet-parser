@@ -495,10 +495,7 @@ mod tests {
         let short_packet: [u8; 10] = [0x00; 10];
 
         let result = DataLink::try_from(short_packet.as_ref());
-        assert!(matches!(
-            result,
-            Err(DataLinkError::DataLinkTooShort { .. })
-        ));
+        std::assert_matches!(result, Err(DataLinkError::DataLinkTooShort { .. }));
     }
 
     #[test]
@@ -677,13 +674,13 @@ mod tests {
         ];
 
         let result = DataLink::try_from(raw_packet.as_ref());
-        assert!(matches!(
+        std::assert_matches!(
             result,
             Err(DataLinkError::DataLinkTooShort {
                 required: 22,
                 actual: 21
             })
-        ));
+        );
 
         // Et un tag exactement complet mais sans un seul octet de charge
         // utile reste accepte : charge utile vide, comme en Ethernet nu.

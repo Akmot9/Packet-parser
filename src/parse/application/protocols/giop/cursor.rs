@@ -19,7 +19,7 @@ use crate::{
 ///
 /// Les tests sur trames reelles (tests/giop_golden.rs) verrouillent ces
 /// paddings : sans eux, aucun Request 1.2 reel ne se decode.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub(super) struct Cursor<'a> {
     buf: &'a [u8],
     pos: usize,
@@ -178,7 +178,7 @@ mod tests {
         let buf = [0u8; 2];
         let mut cur = Cursor::new(&buf, false);
         cur.read_u8().expect("1 octet");
-        assert!(matches!(cur.read_u32(), Err(GiopParseError::UnexpectedEof)));
+        std::assert_matches!(cur.read_u32(), Err(GiopParseError::UnexpectedEof));
         assert_eq!(cur.remaining(), 0);
     }
 
@@ -189,9 +189,9 @@ mod tests {
         let mut cur = Cursor::encapsulation(&buf).expect("encapsulation");
         assert_eq!(cur.read_u32(), Ok(7));
 
-        assert!(matches!(
+        std::assert_matches!(
             Cursor::encapsulation(&[]),
             Err(GiopParseError::UnexpectedEof)
-        ));
+        );
     }
 }

@@ -627,13 +627,13 @@ mod tests {
         assert_eq!(cur.remaining(), 1);
 
         let mut cur = QuicCursor::new(&[0x05, 0x01]);
-        assert!(matches!(
+        std::assert_matches!(
             read_cid(&mut cur),
             Err(QuicError::Truncated {
                 needed: 5,
                 remaining: 1
             })
-        ));
+        );
     }
 
     #[test]
@@ -705,13 +705,13 @@ mod tests {
         data.extend([0u8; 20]);
         let mut cur = QuicCursor::new(&data);
         let mut header = dummy_header(1);
-        assert!(matches!(
+        std::assert_matches!(
             read_length_and_payload(&mut cur, &mut header),
             Err(QuicError::PayloadTooShort {
                 expected: 30,
                 available: 20
             })
-        ));
+        );
         assert_eq!(header.length_field, 0);
     }
 }

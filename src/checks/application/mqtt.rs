@@ -751,10 +751,10 @@ mod tests {
             assert_eq!(parse_packet_type(nibble << 4).unwrap(), *expected);
         }
 
-        assert!(matches!(
+        std::assert_matches!(
             parse_packet_type(0x00),
             Err(MqttError::InvalidPacketType { raw: 0 })
-        ));
+        );
     }
 
     #[test]
@@ -762,10 +762,10 @@ mod tests {
         // PUBLISH accepte dup/retain et QoS 0-2…
         assert!(validate_fixed_header_flags(MqttPacketType::Publish, 0x3D).is_ok());
         // …mais pas QoS 3 (les deux bits QoS à 1).
-        assert!(matches!(
+        std::assert_matches!(
             validate_fixed_header_flags(MqttPacketType::Publish, 0x3F),
             Err(MqttError::InvalidQos { qos: 3 })
-        ));
+        );
 
         // PUBREL / SUBSCRIBE / UNSUBSCRIBE exigent 0b0010
         for packet_type in [
@@ -774,18 +774,18 @@ mod tests {
             MqttPacketType::Unsubscribe,
         ] {
             assert!(validate_fixed_header_flags(packet_type, 0x62).is_ok());
-            assert!(matches!(
+            std::assert_matches!(
                 validate_fixed_header_flags(packet_type, 0x60),
                 Err(MqttError::InvalidHeaderFlags { .. })
-            ));
+            );
         }
 
         // Les autres exigent 0
         assert!(validate_fixed_header_flags(MqttPacketType::Connect, 0x10).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_fixed_header_flags(MqttPacketType::Connect, 0x11),
             Err(MqttError::InvalidHeaderFlags { .. })
-        ));
+        );
     }
 
     #[test]
@@ -793,10 +793,10 @@ mod tests {
         // 321 = 0xC1 0x02 en varint MQTT
         assert_eq!(decode_remaining_length(&[0xC1, 0x02]).unwrap(), (321, 2));
         // continuation sans fin sur 4 octets
-        assert!(matches!(
+        std::assert_matches!(
             decode_remaining_length(&[0x80, 0x80, 0x80, 0x80]),
             Err(MqttError::RemainingLengthOverflow)
-        ));
+        );
     }
 
     #[test]
@@ -806,41 +806,41 @@ mod tests {
             variable_header_len(MqttPacketType::Connack, 0x20, &[0, 0]).unwrap(),
             2
         );
-        assert!(matches!(
+        std::assert_matches!(
             variable_header_len(MqttPacketType::Connack, 0x20, &[0]),
             Err(MqttError::InvalidRemainingLength { .. })
-        ));
+        );
         // Return code hors plage (v3 : 0-5)
-        assert!(matches!(
+        std::assert_matches!(
             variable_header_len(MqttPacketType::Connack, 0x20, &[0, 0x42]),
             Err(MqttError::InvalidReasonCode { .. })
-        ));
+        );
 
         // PUBLISH : trop court
-        assert!(matches!(
+        std::assert_matches!(
             variable_header_len(MqttPacketType::Publish, 0x30, &[0]),
             Err(MqttError::VariableHeaderTooShort { .. })
-        ));
+        );
         // PUBLISH : wildcard interdit dans un topic name
-        assert!(matches!(
+        std::assert_matches!(
             variable_header_len(MqttPacketType::Publish, 0x30, &[0, 3, b'a', b'/', b'#']),
             Err(MqttError::WildcardInPublishTopic)
-        ));
+        );
         // PUBLISH : topic vide
-        assert!(matches!(
+        std::assert_matches!(
             variable_header_len(MqttPacketType::Publish, 0x30, &[0, 0]),
             Err(MqttError::EmptyTopic)
-        ));
+        );
         // PUBLISH : topic non UTF-8
-        assert!(matches!(
+        std::assert_matches!(
             variable_header_len(MqttPacketType::Publish, 0x30, &[0, 2, 0xFF, 0xFE]),
             Err(MqttError::TopicNotUtf8)
-        ));
+        );
         // PUBLISH : caractère de contrôle dans le topic
-        assert!(matches!(
+        std::assert_matches!(
             variable_header_len(MqttPacketType::Publish, 0x30, &[0, 2, b'a', 0x01]),
             Err(MqttError::ControlCharacterInTopic)
-        ));
+        );
 
         // Types sans variable header
         assert_eq!(
@@ -852,25 +852,25 @@ mod tests {
             0
         );
         // PINGRESP avec un corps : rejeté
-        assert!(matches!(
+        std::assert_matches!(
             variable_header_len(MqttPacketType::Pingresp, 0xD0, &[0]),
             Err(MqttError::InvalidRemainingLength { .. })
-        ));
+        );
 
         // PUBACK v3 : packet id (non nul) seul
         assert_eq!(
             variable_header_len(MqttPacketType::Puback, 0x40, &[0, 1]).unwrap(),
             2
         );
-        assert!(matches!(
+        std::assert_matches!(
             variable_header_len(MqttPacketType::Puback, 0x40, &[0, 0]),
             Err(MqttError::ZeroPacketId)
-        ));
+        );
         // PUBACK avec remaining length fantaisiste (source de faux positifs)
-        assert!(matches!(
+        std::assert_matches!(
             variable_header_len(MqttPacketType::Puback, 0x40, &[0, 1, 0x27, 0xB1, 0xDB]),
             Err(MqttError::InvalidReasonCode { .. })
-        ));
+        );
     }
 
     #[test]
@@ -891,24 +891,24 @@ mod tests {
 
         // Nom inconnu
         let bad_name = [0, 4, b'A', b'B', b'C', b'D', 4, 0x02, 0, 60];
-        assert!(matches!(
+        std::assert_matches!(
             variable_header_len(MqttPacketType::Connect, 0x10, &bad_name),
             Err(MqttError::InvalidProtocolName)
-        ));
+        );
 
         // Niveau incohérent avec le nom
         let bad_level = [0, 4, b'M', b'Q', b'T', b'T', 3, 0x02, 0, 60];
-        assert!(matches!(
+        std::assert_matches!(
             variable_header_len(MqttPacketType::Connect, 0x10, &bad_level),
             Err(MqttError::InvalidProtocolLevel { level: 3 })
-        ));
+        );
 
         // Bit réservé des connect flags à 1
         let reserved = [0, 4, b'M', b'Q', b'T', b'T', 4, 0x03, 0, 60];
-        assert!(matches!(
+        std::assert_matches!(
             variable_header_len(MqttPacketType::Connect, 0x10, &reserved),
             Err(MqttError::InvalidReservedConnectFlag)
-        ));
+        );
     }
 
     #[test]
@@ -922,10 +922,10 @@ mod tests {
 
         // Longueur de topic qui déborde : rejeté
         let bad = [0, 1, 0xA0, 0x34, b'a', 0];
-        assert!(matches!(
+        std::assert_matches!(
             variable_header_len(MqttPacketType::Subscribe, 0x82, &bad),
             Err(MqttError::MalformedSubscriptionPayload { .. })
-        ));
+        );
 
         // UNSUBSCRIBE v3 : pid + topic exactement
         let unsub = [0, 1, 0, 1, b'a'];
@@ -941,49 +941,49 @@ mod tests {
             2
         );
         let bad_suback = [0, 1, 0x37, 0x05];
-        assert!(matches!(
+        std::assert_matches!(
             variable_header_len(MqttPacketType::Suback, 0x90, &bad_suback),
             Err(MqttError::InvalidReasonCode { code: 0x37, .. })
-        ));
+        );
     }
 
     #[test]
     fn test_header_available() {
         assert!(validate_mqtt_header_available(10, 5).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_mqtt_header_available(3, 5),
             Err(MqttError::PacketTooShort { actual: 3, min: 5 })
-        ));
+        );
     }
 
     #[test]
     fn test_validate_mqtt_min_length() {
         assert!(validate_mqtt_min_length(&[0xC0, 0x00]).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_mqtt_min_length(&[0xC0]),
             Err(MqttError::PacketTooShort { actual: 1, min: 2 })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             validate_mqtt_min_length(&[]),
             Err(MqttError::PacketTooShort { actual: 0, min: 2 })
-        ));
+        );
     }
 
     #[test]
     fn test_decode_remaining_length_truncated_varint() {
         // Buffer épuisé alors que l'octet de continuation annonce une suite.
-        assert!(matches!(
+        std::assert_matches!(
             decode_remaining_length(&[0x80]),
             Err(MqttError::MalformedRemainingLength)
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             decode_remaining_length(&[0xFF, 0xFF, 0x80]),
             Err(MqttError::MalformedRemainingLength)
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             decode_remaining_length(&[]),
             Err(MqttError::MalformedRemainingLength)
-        ));
+        );
     }
 
     #[test]
@@ -999,49 +999,40 @@ mod tests {
     fn test_validate_remaining_length_available() {
         assert!(validate_remaining_length_available(4, 4).is_ok());
         assert!(validate_remaining_length_available(0, 0).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_remaining_length_available(5, 4),
             Err(MqttError::RemainingLengthExceedsBuffer {
                 remaining_length: 5,
                 available: 4
             })
-        ));
+        );
     }
 
     #[test]
     fn test_extract_protocol_name_level_rules() {
-        assert!(matches!(
-            extract_protocol_name_level(b"MQTT", 4),
-            Ok((_, 4))
-        ));
-        assert!(matches!(
-            extract_protocol_name_level(b"MQTT", 5),
-            Ok((_, 5))
-        ));
-        assert!(matches!(
-            extract_protocol_name_level(b"MQIsdp", 3),
-            Ok((_, 3))
-        ));
+        std::assert_matches!(extract_protocol_name_level(b"MQTT", 4), Ok((_, 4)));
+        std::assert_matches!(extract_protocol_name_level(b"MQTT", 5), Ok((_, 5)));
+        std::assert_matches!(extract_protocol_name_level(b"MQIsdp", 3), Ok((_, 3)));
         // Nom connu mais niveau incohérent : le niveau est fautif.
-        assert!(matches!(
+        std::assert_matches!(
             extract_protocol_name_level(b"MQTT", 3),
             Err(MqttError::InvalidProtocolLevel { level: 3 })
-        ));
+        );
         // Nom inconnu : le nom est fautif, quel que soit le niveau.
-        assert!(matches!(
+        std::assert_matches!(
             extract_protocol_name_level(b"ABCD", 4),
             Err(MqttError::InvalidProtocolName)
-        ));
+        );
     }
 
     #[test]
     fn test_validate_connect_flags_reserved_bit() {
         assert!(validate_connect_flags(0x02).is_ok());
         assert!(validate_connect_flags(0x00).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_connect_flags(0x03),
             Err(MqttError::InvalidReservedConnectFlag)
-        ));
+        );
     }
 
     #[test]
@@ -1049,10 +1040,10 @@ mod tests {
         assert!(validate_connack_code(0x00).is_ok());
         assert!(validate_connack_code(0x05).is_ok());
         assert!(validate_connack_code(0x87).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_connack_code(0x42),
             Err(MqttError::InvalidReasonCode { code: 0x42, .. })
-        ));
+        );
     }
 
     #[test]
@@ -1060,10 +1051,10 @@ mod tests {
         assert!(validate_disconnect_reason(0x00).is_ok());
         assert!(validate_disconnect_reason(0x04).is_ok());
         assert!(validate_disconnect_reason(0x8E).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_disconnect_reason(0xF1),
             Err(MqttError::InvalidReasonCode { code: 0xF1, .. })
-        ));
+        );
     }
 
     #[test]
@@ -1076,13 +1067,13 @@ mod tests {
         );
         // Octet non couvert par le varint : rejeté avec la remaining length
         // du corps complet, comme au point d'appel.
-        assert!(matches!(
+        std::assert_matches!(
             validate_properties_fill_exactly(MqttPacketType::Connack, 4, &[0x00, 0x22]),
             Err(MqttError::InvalidRemainingLength {
                 remaining_length: 4,
                 ..
             })
-        ));
+        );
     }
 
     #[test]
@@ -1194,42 +1185,42 @@ mod tests {
         }
         // QoS 1 a packet id nul : l'alias ne sauve pas le topic vide.
         let zero_pid = [0x00, 0x00, 0x00, 0x00, 0x03, 0x23, 0x00, 0x01];
-        assert!(matches!(
+        std::assert_matches!(
             variable_header_len(MqttPacketType::Publish, 0x32, &zero_pid),
             Err(MqttError::EmptyTopic)
-        ));
+        );
         // SUBACK : bloc de proprietes sans code derriere ; code invalide
         // apres un bloc valide. L'erreur reste celle de la lecture v3.
-        assert!(matches!(
+        std::assert_matches!(
             variable_header_len(
                 MqttPacketType::Suback,
                 0x90,
                 &[0x00, 0x01, 0x04, 0x1F, 0x00, 0x01, b'a']
             ),
             Err(MqttError::InvalidReasonCode { code: 0x04, .. })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             variable_header_len(MqttPacketType::Suback, 0x90, &[0x00, 0x01, 0x00, 0x37]),
             Err(MqttError::InvalidReasonCode { code: 0x37, .. })
-        ));
+        );
         // AUTH : code inconnu, proprietes qui ne remplissent pas le corps,
         // proprietes sans Authentication Method.
-        assert!(matches!(
+        std::assert_matches!(
             variable_header_len(MqttPacketType::Auth, 0xF0, &[0x01, 0x00]),
             Err(MqttError::InvalidReasonCode { code: 0x01, .. })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             variable_header_len(MqttPacketType::Auth, 0xF0, &[0x18]),
             Err(MqttError::InvalidRemainingLength { .. })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             variable_header_len(MqttPacketType::Auth, 0xF0, &[0x18, 0x00, 0x00]),
             Err(MqttError::InvalidRemainingLength { .. })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             variable_header_len(MqttPacketType::Auth, 0xF0, &[0x18, 0x00]),
             Err(MqttError::MissingAuthenticationMethod)
-        ));
+        );
         // AUTH a bits reserves dans l'en-tete fixe.
         assert!(validate_fixed_header_flags(MqttPacketType::Auth, 0xF1).is_err());
     }
@@ -1238,19 +1229,19 @@ mod tests {
     fn test_validate_topic_filter_rules() {
         // Les wildcards sont autorisés dans un topic filter.
         assert!(validate_topic_filter(MqttPacketType::Subscribe, b"a/+/#").is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_topic_filter(MqttPacketType::Subscribe, b""),
             Err(MqttError::MalformedSubscriptionPayload { .. })
-        ));
+        );
         // Non-UTF8 : rejeté.
-        assert!(matches!(
+        std::assert_matches!(
             validate_topic_filter(MqttPacketType::Unsubscribe, &[0xFF, 0xFE]),
             Err(MqttError::MalformedSubscriptionPayload { .. })
-        ));
+        );
         // Caractère de contrôle : rejeté.
-        assert!(matches!(
+        std::assert_matches!(
             validate_topic_filter(MqttPacketType::Subscribe, &[b'a', 0x01]),
             Err(MqttError::MalformedSubscriptionPayload { .. })
-        ));
+        );
     }
 }

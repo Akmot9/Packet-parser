@@ -721,21 +721,21 @@ mod tests {
         let mut long = MINIMAL_048.to_vec();
         long.push(0x00);
         // L'octet en trop est lu comme l'en-tete d'un bloc suivant, tronque.
-        assert!(matches!(
+        std::assert_matches!(
             AsterixPacket::try_from(long.as_slice()),
             Err(AsterixError::Truncated {
                 needed: 3,
                 actual: 1
             })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             AsterixPacket::try_from(&MINIMAL_048[..5]),
             Err(AsterixError::InvalidBlockLength { declared: 6, .. })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             AsterixPacket::try_from(&[][..]),
             Err(AsterixError::Truncated { .. })
-        ));
+        );
     }
 
     #[test]
