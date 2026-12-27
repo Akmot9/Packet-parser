@@ -238,9 +238,20 @@ from incomplete data.
   IPv6 next header 58. Type numbering is disjoint from ICMPv4 — 128 is an echo
   request there, 8 is undefined — so the two have separate parsers.
 
-Neither ICMP version carries an application layer, so `payload` stays `None`
-and the decoded message is exposed through `TransportDetails::Icmp` /
-`TransportDetails::Icmpv6`.
+- VRRP (IP protocol 112), version 2 (RFC 3768) and version 3 (RFC 9568, over
+  IPv4 and IPv6), decoded into `TransportDetails::Vrrp`: virtual router
+  identifier, priority, advertisement interval (`VrrpInterval`, in the unit of
+  the version), checksum (reported, never verified), the virtual addresses
+  (`VrrpPacket::addresses`) and, in version 2, the authentication type and
+  its bytes, a password in the clear for type 1 or the MD5 digest that Cisco
+  adds under type 254 (`VrrpAuthentication::md5_digest`). Outside type 254 the
+  length must match the address count exactly: it is what tells IPv4 from IPv6 addresses in
+  version 3, and what refuses CARP, which shares protocol 112. A refused
+  packet stays labelled VRRP, with `details` at `None`.
+
+ICMP and VRRP carry no application layer, so `payload` stays `None` and the
+decoded message is exposed through `TransportDetails::Icmp`,
+`TransportDetails::Icmpv6` or `TransportDetails::Vrrp`.
 - Mapping from many IP protocol numbers to `TransportProtocol`
 
 Protocols other than TCP/UDP/ICMP can be represented by the enum, but they do
@@ -369,6 +380,20 @@ Application detection is intentionally best-effort. Parser modules include:
   segments that carry the rest stay `Unknown`; a message with an inner LF
   is not told from two messages; TCP 514 is also the port of `rsh`, whose
   segments do not open with a priority; syslog over TLS (TCP 6514) is TLS
+- HSRP (the Hot Standby Router Protocol of Cisco) on UDP 1985, on UDP 2029
+  (version 2 over IPv6) or a Decode As port (`DecodeAsProtocol::Hsrp`), never
+  on another port. `HsrpPacket` is one of three forms. `V1` (RFC 2281) exposes
+  the operation, the state, the timers in seconds, the priority, the group,
+  the clear-text password, the virtual address and the MD5 block that Cisco
+  appends (`HsrpMd5Authentication`). `V1Advertisement` (operation code 3, not
+  in the RFC) exposes the state of an interface. `V2`, which has no public
+  specification, is a run of TLVs: `HsrpV2Message::tlvs` iterates over them
+  and `group_state()` reads the one that carries the group, with timers in
+  milliseconds and an IPv4 or IPv6 virtual address. The port rule asks for the
+  exact size in version 1, and in version 2 for TLVs that tile the datagram,
+  the first one of type 1 or 2; codes and states outside the known ones are
+  refused. What the RFC does not cover follows real frames and the Wireshark
+  dissector. The digest is exposed, not verified
 - Kerberos V5 (RFC 4120) on UDP 88 and TCP 88, or on a Decode As port
   (`DecodeAsProtocol::Kerberos`): the exchange of a client with the key
   distribution centre of its realm. `KerberosMessage` reads the type of the

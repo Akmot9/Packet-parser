@@ -115,10 +115,10 @@ on anything else; it is kept for compatibility only.
   capture, RAW IP, BSD loopback.
 - **Internet**: IPv4, IPv6, ARP, and directly over Ethernet: PROFINET, PTP,
   GOOSE, LLDP, EAPOL, DEC MOP.
-- **Transport**: TCP, UDP, ICMPv4, ICMPv6, ESP.
-- **Application**, 56 labels: AMS, ASTERIX, BACnet/IP, Bitcoin, COTP,
-  DCE/RPC, DHCP, DHCPv6, DIS, DNP3, DNS, ESP, EtherNet/IP, FTP, GIOP, HTTP,
-  IEC 104, IKE, Java RMI, Kerberos, LDAP, LLMNR, mDNS, ModbusTCP, ModbusUDP,
+- **Transport**: TCP, UDP, ICMPv4, ICMPv6, ESP, VRRP.
+- **Application**, 57 labels: AMS, ASTERIX, BACnet/IP, Bitcoin, COTP,
+  DCE/RPC, DHCP, DHCPv6, DIS, DNP3, DNS, ESP, EtherNet/IP, FTP, GIOP, HSRP,
+  HTTP, IEC 104, IKE, Java RMI, Kerberos, LDAP, LLMNR, mDNS, ModbusTCP, ModbusUDP,
   MQTT, NBDS, NBNS, NBSS, NMF, NNTP, NTP, ONC RPC, OPC UA, OpenVPN, PostgreSQL,
   PTP, QUIC, RADIUS, RDP, RTCP, RTP, RTPS, S7Comm, SIP, Skinny, SMTP, SNMP,
   SRVLOC, SSDP, SSH, Syslog, TLS, UMAS, Valmet DNA, WireGuard.

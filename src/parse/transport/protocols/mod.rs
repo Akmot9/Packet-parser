@@ -12,6 +12,7 @@ pub mod icmp;
 pub mod icmpv6;
 pub mod tcp;
 pub mod udp;
+pub mod vrrp;
 
 /// Represents transport protocols AND IPv6 extension headers
 #[derive(Debug, Clone, Copy, Serialize, Hash, PartialEq, Eq)]

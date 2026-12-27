@@ -160,6 +160,8 @@ decode_as_protocols![
     /// for a program on a port that the portmapper hands out (`mountd`,
     /// `statd`, `lockd`).
     OncRpc,
+    /// HSRP over UDP: the same rule as on UDP 1985 and 2029.
+    Hsrp,
 ];
 
 impl DecodeAsProtocol {
@@ -273,6 +275,7 @@ impl DecodeAsProtocol {
                 }
                 _ => (ApplicationProtocol::Syslog, Guard::Udp, ProbeId::Syslog),
             },
+            Self::Hsrp => (ApplicationProtocol::Hsrp, Guard::Udp, ProbeId::Hsrp),
             Self::Nbds => (ApplicationProtocol::Nbds, Guard::Udp, ProbeId::Nbds),
             Self::Kerberos => match protocol {
                 TransportProtocol::Tcp => (

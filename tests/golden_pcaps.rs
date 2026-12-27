@@ -592,9 +592,18 @@ fn application_classification_histogram_is_frozen() {
     // tracker Wireshark, voir SOURCE.md), 92 trames sans application :
     // 85 EAPOL (`tests/eapol_golden.rs`) et 7 ICMPv6,
     // "(sans application)" 7 571 -> 7 663.
+    //
+    // 2026-12-27 (#429, VRRP) : +1 capture dans protocols/vrrp/ (corpus de
+    // tcpdump, voir SOURCE.md), 165 annonces VRRP decodees dans la couche
+    // transport (`tests/vrrp_golden.rs`), sans application :
+    // "(sans application)" 7 663 -> 7 828. Aucune etiquette ne bouge.
+    //
+    // 2026-12-27 (#429, HSRP) : +1 capture dans protocols/hsrp/ (corpus de
+    // tcpdump, voir SOURCE.md), 51 messages sur UDP 1985 : "HSRP" 0 -> 51.
+    // Aucune autre etiquette ne bouge.
     let expected: BTreeMap<String, usize> = [
         (LINK_ERROR, 42_usize),
-        (NO_APPLICATION, 7663),
+        (NO_APPLICATION, 7828),
         ("ASTERIX", 44_507),
         ("BACnet/IP", 45),
         ("COTP", 33),
@@ -608,6 +617,7 @@ fn application_classification_histogram_is_frozen() {
         ("EtherNet/IP", 4),
         ("FTP", 18),
         ("GIOP", 123),
+        ("HSRP", 51),
         ("HTTP", 154),
         ("IEC 104", 374),
         ("IKE", 535),

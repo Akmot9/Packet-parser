@@ -9,7 +9,7 @@ pub mod protocols;
 
 use protocols::{
     TransportProtocol, esp::EspPacket, icmp::IcmpPacket, icmpv6::Icmpv6Packet, tcp::TcpPacket,
-    udp::UdpPacket,
+    udp::UdpPacket, vrrp::VrrpPacket,
 };
 use serde::Serialize;
 
@@ -29,6 +29,8 @@ pub enum TransportDetails<'a> {
     Icmpv6(Icmpv6Packet<'a>),
     /// Native ESP (IP protocol 50): SPI and sequence number in the clear.
     Esp(EspPacket<'a>),
+    /// VRRP advertisement (IP protocol 112), version 2 or 3.
+    Vrrp(VrrpPacket<'a>),
 }
 
 /// Represents a transport layer packet (UDP, TCP, etc.)
@@ -128,6 +130,18 @@ impl<'a> Transport<'a> {
                 destination_port: None,
                 payload: None,
                 details: EspPacket::try_from(payload).ok().map(TransportDetails::Esp),
+            }),
+            // VRRP (protocole IP 112) : comme ICMP, rien ne s'empile
+            // au-dessus, et une annonce illisible (CARP partage ce numero)
+            // garde l'etiquette du protocole sans `details` (#429).
+            Some(TransportProtocol::Vrrp) => Ok(Transport {
+                protocol: TransportProtocol::Vrrp,
+                source_port: None,
+                destination_port: None,
+                payload: None,
+                details: VrrpPacket::try_from(payload)
+                    .ok()
+                    .map(TransportDetails::Vrrp),
             }),
             Some(other) => Ok(Transport {
                 protocol: other,

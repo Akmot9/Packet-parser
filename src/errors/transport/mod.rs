@@ -12,6 +12,7 @@ pub mod icmp;
 pub mod icmpv6;
 pub mod tcp;
 pub mod udp;
+pub mod vrrp;
 
 /// Errors that can occur when parsing transport layer packets
 #[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]

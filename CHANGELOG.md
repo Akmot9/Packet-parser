@@ -6,6 +6,30 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
 
 ## [Non publie]
 
+### Ajoute
+
+- **VRRP** (protocole IP 112, #429) : decodeur `VrrpPacket`, versions 2
+  (RFC 3768) et 3 (RFC 9568, IPv4 et IPv6), rendu dans
+  `TransportDetails::Vrrp`. VRID, priorite, intervalle, somme de controle
+  (non verifiee), adresses virtuelles et, en version 2, type et donnees
+  d'authentification, dont l'empreinte MD5 de Cisco (type 254, hors RFC).
+  Hors de ce type, la longueur doit etre exacte : elle donne la famille
+  des adresses en version 3, et ecarte CARP, qui partage le numero 112. Un
+  paquet refuse garde l'etiquette VRRP, sans `details`, comme avant. Aucune
+  etiquette ne change. Golden de 983 annonces contre tshark, dont les 165
+  d'une capture de test de tcpdump versee dans
+  `pcaps_exemple/protocols/vrrp/`. Cible de fuzz `parse_vrrp`.
+- **HSRP** (UDP 1985, et 2029 sur IPv6, #429) : etiquette `HSRP`, decodeur
+  `HsrpPacket` et `DecodeAsProtocol::Hsrp`. Version 1 (RFC 2281), avec deux
+  ajouts de Cisco hors RFC, l'annonce d'interface et le bloc MD5 ; version 2,
+  sans specification publique, lue comme une suite de TLV sur IPv4 et IPv6.
+  La regle de port exige la taille exacte en version 1, et des TLV qui pavent
+  le datagramme en version 2 ; hors de ces ports, rien ne change. Ces
+  messages sortaient `Unknown`. Golden de 996 messages contre tshark, dont
+  les 51 d'une capture de test de tcpdump versee dans
+  `pcaps_exemple/protocols/hsrp/`. Cible de fuzz `parse_hsrp`. GLBP reste a
+  faire.
+
 ## [13.6.0] - 2026-12-27
 
 Mineure, sans rupture d'API, publiee par exception a la regle de

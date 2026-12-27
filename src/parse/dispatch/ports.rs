@@ -215,6 +215,10 @@ pub(super) const KERBEROS_PORTS: Ports = Ports::Among(&[88]);
 /// UDP et en TCP (#381).
 pub(super) const ONCRPC_PORTS: Ports = Ports::Among(&[111, 2049]);
 
+/// HSRP : UDP 1985 (IANA `hsrp`), et 2029 (IANA `hsrpv6`) pour la version 2
+/// sur IPv6 (#429).
+pub(super) const HSRP_UDP_PORTS: Ports = Ports::Among(&[1985, 2029]);
+
 /// Syslog : UDP 514 (IANA `syslog`, RFC 5426) (#374).
 pub(super) const SYSLOG_UDP_PORTS: Ports = Ports::Among(&[514]);
 

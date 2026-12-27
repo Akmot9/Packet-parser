@@ -409,6 +409,11 @@ pub(super) const fn first_bytes(probe: ProbeId) -> FirstBytes {
         // `extract_nbds_message_type` : 0x10 a 0x16 (litteraux recopies).
         ProbeId::Nbds => FirstBytes::range(0x10, 0x16),
 
+        // `HsrpPacket::try_from` filtre l'octet 0 : la version 1 y met sa
+        // version, 0, et la version 2 le type du premier TLV, 1 ou 2
+        // (litteraux recopies).
+        ProbeId::Hsrp => FirstBytes::range(0x00, 0x02),
+
         // `SyslogMessage::try_from` : `extract_priority` exige `<` en tete.
         // Sur TCP, `SyslogFrame::try_from` lit la trame de tete :
         // `extract_octet_count` prend un chiffre pour un comptage d'octets,
