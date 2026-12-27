@@ -1,7 +1,34 @@
 # Roadmap packet_parser
 
-Etat au 2026-12-20, 13.5.0 : `main` porte la **13.5.0**, que le tag
-`v13.5.0` publie par le workflow. Mineure, sans rupture, elle ajoute deux
+Etat au 2026-12-27, 13.6.0 : `main` porte la **13.6.0**, que le tag
+`v13.6.0` publie par le workflow. Mineure, sans rupture d'API, elle sort
+**par exception** a la regle de publication (§1) : elle ne corrige pas de
+bug et n'ajoute pas de protocole. Decision du mainteneur, Sonar etant le
+seul projet qui depend de la crate.
+
+**MSRV Rust 1.96** (#424). `std::assert_matches!` remplace les 618
+`assert!(matches!(...))` des tests : un echec affiche la valeur recue au
+lieu d'un simple `false`. Les versions 1.89 a 1.101 ont ete passees en
+revue ; restent dans #424, en PR separees, `array_windows` sur les sondes
+texte (apres mesure), les gardes `if let` et `element_offset` dans les
+tests.
+
+**Sondes FTP, SMTP et HTTP sans allocation** (#405, #422). Sur
+`pcaps_exemple/` (399 187 trames) : 1 615 allocations contre 1 798, dont
+29 de sondes contre 212 ; restent GIOP et PostgreSQL.
+
+**CI.** Le job macOS est retire : GitHub ne fournissait plus de machine
+`macos-latest`, et personne ne deploie la crate hors Linux. Les tests
+tournent sur Linux, en 64 et en 32 bits.
+
+Reste ouvert : #424 (suite de la MSRV 1.96), #423 (`#[optimize(size)]`,
+mesure : proposition de ne pas l'adopter), #364 (flux RTP et segments TCP
+de suite : spec `FlowTable` versee, cinq points a trancher), #400, #402,
+#396, #398, #390, #388. Hors de ce depot : le livre est a la 13.5.0 ; la
+13.6.0 n'y change que la version de reference et la MSRV.
+
+Etat anterieur (2026-12-20, 13.5.0) : la **13.5.0 est publiee** (tag
+`v13.5.0`, publication par le workflow). Mineure, sans rupture, elle ajoute deux
 decodeurs de couche internet et retire aux sondes de `parse` leurs
 allocations.
 
