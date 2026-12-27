@@ -31,6 +31,13 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
   service et profils d'IOR) et PostgreSQL (13, parametres des messages de
   demarrage).
 
+### Infrastructure
+
+- **CI : le job macOS est retire.** GitHub ne fournissait plus de machine
+  `macos-latest` au depot, et aucun utilisateur ne deploie la crate hors
+  Linux. Les tests tournent sur Linux, en 64 bits et en 32 bits
+  (`i686-unknown-linux-musl`). README et `CONTRIBUTING.md` suivent.
+
 ## [13.5.0] - 2026-12-20
 
 Mineure, sans rupture : deux decodeurs de couche internet, EAPOL (IEEE
