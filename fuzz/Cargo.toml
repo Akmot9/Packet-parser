@@ -177,6 +177,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "parse_hsrp"
+path = "fuzz_targets/parse_hsrp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "parse_vrrp"
 path = "fuzz_targets/parse_vrrp.rs"
 test = false

@@ -534,6 +534,16 @@ pub(super) static RULES: &[Rule] = &[
         ONCRPC_PORTS,
         ProbeId::OncRpcTcp,
     ),
+    // HSRP (#429) : UDP 1985, et 2029 sur IPv6. Garde par port : une annonce
+    // de six octets ou un en-tete presque nul ne prouvent rien ailleurs. Ces
+    // deux ports ont longtemps ete ephemeres sous Windows : apres les autres
+    // regles de port, comme WireGuard.
+    port_rule(
+        ApplicationProtocol::Hsrp,
+        Guard::Udp,
+        HSRP_UDP_PORTS,
+        ProbeId::Hsrp,
+    ),
     // WireGuard : UDP 51820, le port des exemples de `wg(8)` — aucun port
     // IANA. Comme pour l'heuristique de tshark, la forme du message suffit
     // a une initiation ou une reponse, octets reserves compris (Cloudflare

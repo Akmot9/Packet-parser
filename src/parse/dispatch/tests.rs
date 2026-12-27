@@ -2577,6 +2577,46 @@ fn ams_reads_its_tcp_header_on_tcp_and_the_bare_header_on_udp() {
     );
 }
 
+/// HSRP (#429) : sur UDP 1985 et 2029 ou sur un port declare, jamais
+/// ailleurs ni sur TCP. Messages reels, ceux des tests de `hsrp.rs`.
+#[test]
+fn hsrp_is_named_on_its_ports_only() {
+    use TransportProtocol::{Tcp, Udp};
+    let label = |protocol: TransportProtocol,
+                 port: u16,
+                 payload: &[u8],
+                 decode_as: &[(u16, DecodeAsProtocol)]| {
+        let transport = Transport {
+            protocol,
+            source_port: Some(port),
+            destination_port: Some(port),
+            payload: Some(payload),
+            details: None,
+        };
+        classify(&transport, decode_as).map(|a| a.protocol.label())
+    };
+    for message in [
+        "000102030ac80100636973636f000000c0a80001",
+        "00030001000e0300000100026f000000",
+        "01280200060400790014699e11410000006e00000bb800002710c0a87901abcdfe9e11410101001e7a79",
+        "020400000001",
+    ] {
+        let payload = hex::decode(message).unwrap();
+        for port in [1985, 2029] {
+            assert_eq!(label(Udp, port, &payload, &[]), Some("HSRP"));
+            assert_ne!(label(Tcp, port, &payload, &[]), Some("HSRP"));
+        }
+        assert_ne!(label(Udp, 1986, &payload, &[]), Some("HSRP"));
+        let declared = [(1986, DecodeAsProtocol::Hsrp)];
+        assert_eq!(label(Udp, 1986, &payload, &declared), Some("HSRP"));
+        assert_ne!(label(Tcp, 1986, &payload, &declared), Some("HSRP"));
+
+        // Un octet de trop : le port ne suffit pas.
+        let longer = [payload.as_slice(), &[0]].concat();
+        assert_ne!(label(Udp, 1985, &longer, &[]), Some("HSRP"));
+    }
+}
+
 /// ONC RPC (#381) : un message par datagramme sur UDP 111 et 2049, des
 /// fragments d'enregistrement sur TCP 111 et 2049, ou sur un port declare,
 /// jamais ailleurs. Octets reels : l'appel au portmapper de 64 octets de
@@ -2983,6 +3023,7 @@ fn first_byte_filter_stops_at_the_proven_payload_size() {
 #[test]
 fn first_byte_sets_cover_what_the_decoder_checks_accept() {
     use crate::checks::application as checks;
+    use crate::errors::application::hsrp::HsrpError;
     use crate::errors::application::java_rmi::JavaRmiError;
     use crate::errors::application::srvloc::SrvlocPacketParseError;
     use crate::parse::application::protocols;
@@ -3131,6 +3172,16 @@ fn first_byte_sets_cover_what_the_decoder_checks_accept() {
     covers("le type de message NBDS", &[ProbeId::Nbds], &|byte| {
         checks::netbios::extract_nbds_message_type(byte).is_ok()
     });
+    covers(
+        "la version ou le premier TLV HSRP",
+        &[ProbeId::Hsrp],
+        &|byte| {
+            !matches!(
+                protocols::hsrp::HsrpPacket::try_from(&[byte, 0][..]),
+                Err(HsrpError::UnexpectedFirstByte(_))
+            )
+        },
+    );
     covers("la version SLP", &[ProbeId::Srvloc], &|byte| {
         !matches!(
             protocols::srvloc::SrvlocPacket::try_from(&[byte, 1, 0, 0, 0, 0, 0, 0][..]),

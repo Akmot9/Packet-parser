@@ -24,6 +24,7 @@ use crate::parse::application::protocols::dns::DnsPacket;
 use crate::parse::application::protocols::ethernet_ip::EtherNetIpPacket;
 use crate::parse::application::protocols::ftp::FtpMessage;
 use crate::parse::application::protocols::giop::GiopPacket;
+use crate::parse::application::protocols::hsrp::HsrpPacket;
 use crate::parse::application::protocols::http::{HttpRequest, HttpResponse};
 use crate::parse::application::protocols::iec104::Iec104Packet;
 use crate::parse::application::protocols::ike::{IkePacket, UdpEncapsulation};
@@ -267,11 +268,14 @@ probe_ids![
     /// ONC RPC sur TCP : des fragments d'enregistrement qui pavent le
     /// segment, le dernier pouvant etre coupe (#381).
     OncRpcTcp,
+    /// HSRP : un message de version 1 a sa taille exacte, ou des TLV de
+    /// version 2 qui pavent le datagramme (#429).
+    Hsrp,
 ];
 
 impl ProbeId {
     /// La derniere variante de l'enum : a deplacer quand une sonde s'ajoute.
-    pub(super) const LAST: Self = Self::OncRpcTcp;
+    pub(super) const LAST: Self = Self::Hsrp;
     /// Nombre d'identifiants ; les discriminants vont de 0 a `COUNT - 1`.
     pub(super) const COUNT: u32 = Self::LAST as u32 + 1;
 
@@ -370,6 +374,7 @@ pub(super) fn probe_body(probe: ProbeId, payload: &[u8]) -> bool {
         ProbeId::Ldap => LdapPdu::is_port_match(payload),
         ProbeId::Syslog => SyslogMessage::try_from(payload).is_ok(),
         ProbeId::SyslogTcp => SyslogFrame::is_port_match(payload),
+        ProbeId::Hsrp => HsrpPacket::try_from(payload).is_ok(),
         ProbeId::Nbds => NbdsPacket::try_from(payload).is_ok(),
         ProbeId::Kerberos => KerberosMessage::is_port_match(payload),
         ProbeId::KerberosTcp => KerberosRecord::is_port_match(payload),

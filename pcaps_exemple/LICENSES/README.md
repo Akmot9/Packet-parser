@@ -22,7 +22,7 @@ Aucun de ces fichiers n'entre dans le paquet publié sur crates.io :
 | `BSD-3-Clause-CISA.txt` | BSD 3-Clause | `LICENSE.txt` de cisagov/icsnpp-profinet-io-cm | `73a28a4fb94ee6149eb201a4fa2b8cbd228252f4cfb1df912cc27795c7d016a1` | Battelle Energy Alliance, LLC (2024) | `profinet` (`cisagov_*.pcap`) |
 | `MIT-foxglove.txt` | MIT | `LICENSE` de foxglove/rtps | `da11235665c17d4c1634072dae92b8ba1b38d6fdde2ccf19a6bbede33253f58d` | Foxglove Technologies Inc | `rtps` (`talker-listener-rtps.pcapng`) |
 | `BSD-3-Clause-Zeek.txt` | BSD 3-Clause | `COPYING` de zeek/zeek (copie de `../tunnels/gtp_u/LICENSE-ZEEK.txt`, versé par #97 avant ce dossier) | `1f984adb6b5cd93d5035c2a87c2df5f38922649fbea90c7bd79ff321d17333aa` | Regents of the University of California, LBNL, ICSI | `tunnels/gtp_u`, `postgresql`, `dnp3`, `radius`, `rdp` |
-| `BSD-3-Clause-tcpdump.txt` | BSD 3-Clause | `LICENSE` de the-tcpdump-group/tcpdump (commit `57768afc`) | `8a54594d257e14a5260ac770f1633516cb51e3fc28c40136ce2697014eda7afd` | The Tcpdump Group | `ntp` (`tcpdump_ntp.pcap`), `vrrp` (`tcpdump_vrrp.pcap`) |
+| `BSD-3-Clause-tcpdump.txt` | BSD 3-Clause | `LICENSE` de the-tcpdump-group/tcpdump (commit `57768afc`) | `8a54594d257e14a5260ac770f1633516cb51e3fc28c40136ce2697014eda7afd` | The Tcpdump Group | `ntp` (`tcpdump_ntp.pcap`), `hsrp` (`tcpdump_HSRP_coup.pcap`), `vrrp` (`tcpdump_vrrp.pcap`) |
 | `BSD-3-Clause-Corelight.txt` | BSD 3-Clause | `LICENSE` de corelight/zeek-spicy-wireguard (commit `c235fe2a`) | `343a3f8f94200f4909a73f465a2784e09a17b3698bb9e885ac207c2ffbfd04c1` | Corelight, Inc. (2021) | `wireguard` (`corelight_tailscale_linux.pcap`) |
 
 Les textes GNU et Creative Commons sont les textes canoniques de leurs

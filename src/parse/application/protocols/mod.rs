@@ -17,6 +17,7 @@ pub mod dns;
 pub mod ethernet_ip;
 pub mod ftp;
 pub mod giop;
+pub mod hsrp;
 pub mod http;
 pub mod iec104;
 pub mod ike;
