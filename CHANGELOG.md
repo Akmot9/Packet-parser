@@ -6,6 +6,13 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
 
 ## [Non publie]
 
+## [13.6.0] - 2026-12-27
+
+Mineure, sans rupture d'API, publiee par exception a la regle de
+publication (une version ne sort que pour une correction de bug ou un
+ajout de protocole) : la MSRV passe a Rust 1.96 (#424), les sondes FTP,
+SMTP et HTTP n'allouent plus (#405), et la CI ne teste plus macOS.
+
 ### Change
 
 - **MSRV : Rust 1.96** (#424), au lieu de 1.88. `rust-version`, le job
