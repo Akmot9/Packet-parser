@@ -791,10 +791,10 @@ mod tests {
 
         let result = NbnsPacket::try_from(bytes.as_slice());
 
-        assert!(matches!(
+        std::assert_matches!(
             result,
             Err(NbnsError::TruncatedName { .. }) | Err(NbnsError::TruncatedRecord { .. })
-        ));
+        );
     }
 
     /// Synthetique : un compteur d'enregistrements hostile est borne de la
@@ -807,10 +807,10 @@ mod tests {
 
         let result = NbnsPacket::try_from(bytes.as_slice());
 
-        assert!(matches!(
+        std::assert_matches!(
             result,
             Err(NbnsError::TruncatedName { .. }) | Err(NbnsError::TruncatedRecord { .. })
-        ));
+        );
     }
 
     /// Synthetique : RDATA annonce au-dela de la fin du paquet.
@@ -822,7 +822,7 @@ mod tests {
 
         let result = NbnsPacket::try_from(bytes.as_slice());
 
-        assert!(matches!(result, Err(NbnsError::TruncatedRecord { .. })));
+        std::assert_matches!(result, Err(NbnsError::TruncatedRecord { .. }));
     }
 
     /// Synthetique : troncature au milieu du nom encode.
@@ -832,7 +832,7 @@ mod tests {
 
         let result = NbnsPacket::try_from(&bytes[..20]);
 
-        assert!(matches!(result, Err(NbnsError::TruncatedName { .. })));
+        std::assert_matches!(result, Err(NbnsError::TruncatedName { .. }));
     }
 
     /// Trame 39979 : premier segment du Negotiate Protocol Request SMB1,
@@ -1238,7 +1238,7 @@ mod tests {
             let mut datagram = real.clone();
             datagram[0] = code;
             let packet = NbdsPacket::try_from(datagram.as_slice()).expect("datagramme");
-            assert!(matches!(packet.body, NbdsBody::Datagram(_)));
+            std::assert_matches!(packet.body, NbdsBody::Datagram(_));
         }
     }
 }

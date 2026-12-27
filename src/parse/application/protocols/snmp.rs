@@ -501,7 +501,7 @@ mod tests {
         assert_eq!(error_index, 0);
         assert_eq!(variable_bindings.len(), 1);
         assert_eq!(variable_bindings[0].oid, &[0x2B, 0x06, 0x01, 0x02, 0x01]);
-        assert!(matches!(variable_bindings[0].value, SnmpValue::Null));
+        std::assert_matches!(variable_bindings[0].value, SnmpValue::Null);
     }
 
     #[test]
@@ -614,12 +614,12 @@ mod extra_tests {
         let packet_bytes = tlv(ASN1_SEQUENCE_TAG, &message);
         let packet = SnmpPacket::try_from(packet_bytes.as_slice()).expect("trap v1 valide");
 
-        assert!(matches!(packet.version, SnmpVersion::V1));
+        std::assert_matches!(packet.version, SnmpVersion::V1);
         let SnmpMessage::V1V2c(msg) = &packet.message else {
             panic!("attendu message v1/v2c");
         };
         assert_eq!(msg.community, b"public");
-        assert!(matches!(msg.pdu.pdu_type, SnmpPduType::TrapV1));
+        std::assert_matches!(msg.pdu.pdu_type, SnmpPduType::TrapV1);
         match &msg.pdu.payload {
             SnmpPduPayload::TrapV1 {
                 enterprise,
@@ -635,7 +635,7 @@ mod extra_tests {
                 assert_eq!(*specific_trap, 1);
                 assert_eq!(*timestamp, 256);
                 assert_eq!(variable_bindings.len(), 1);
-                assert!(matches!(variable_bindings[0].value, SnmpValue::Null));
+                std::assert_matches!(variable_bindings[0].value, SnmpValue::Null);
             }
             other => panic!("attendu TrapV1, obtenu {other:?}"),
         }
@@ -651,10 +651,10 @@ mod extra_tests {
         message.extend_from_slice(&tlv(0xA4, &pdu_body));
 
         let packet_bytes = tlv(ASN1_SEQUENCE_TAG, &message);
-        assert!(matches!(
+        std::assert_matches!(
             SnmpPacket::try_from(packet_bytes.as_slice()),
             Err(SnmpError::InvalidIpAddressLength { actual: 3 })
-        ));
+        );
     }
 
     fn v2c_response_with_value(value_tlv: &[u8]) -> Vec<u8> {
@@ -810,7 +810,7 @@ mod extra_tests {
         let packet_bytes = v3_packet(&tlv(ASN1_SEQUENCE_TAG, &scoped));
         let packet = SnmpPacket::try_from(packet_bytes.as_slice()).expect("v3 valide");
 
-        assert!(matches!(packet.version, SnmpVersion::V3));
+        std::assert_matches!(packet.version, SnmpVersion::V3);
         let SnmpMessage::V3(msg) = &packet.message else {
             panic!("attendu message v3");
         };
@@ -823,7 +823,7 @@ mod extra_tests {
             SnmpV3Data::ScopedPdu(scoped) => {
                 assert_eq!(scoped.context_engine_id, &[0x80, 0x01]);
                 assert_eq!(scoped.context_name, b"ctx");
-                assert!(matches!(scoped.pdu.pdu_type, SnmpPduType::GetRequest));
+                std::assert_matches!(scoped.pdu.pdu_type, SnmpPduType::GetRequest);
             }
             other => panic!("attendu ScopedPdu, obtenu {other:?}"),
         }
@@ -837,19 +837,19 @@ mod extra_tests {
         let SnmpMessage::V3(msg) = &packet.message else {
             panic!("attendu message v3");
         };
-        assert!(matches!(msg.data, SnmpV3Data::EncryptedPdu(&[0xDE, 0xAD])));
+        std::assert_matches!(msg.data, SnmpV3Data::EncryptedPdu(&[0xDE, 0xAD]));
     }
 
     #[test]
     fn v3_rejects_invalid_data_tag() {
         let packet_bytes = v3_packet(&int(&[1]));
-        assert!(matches!(
+        std::assert_matches!(
             SnmpPacket::try_from(packet_bytes.as_slice()),
             Err(SnmpError::InvalidTag {
                 field: "v3_data",
                 ..
             })
-        ));
+        );
     }
 
     #[test]
@@ -867,20 +867,20 @@ mod extra_tests {
     #[test]
     fn read_tlv_rejects_indefinite_and_oversized_lengths() {
         let mut offset = 0;
-        assert!(matches!(
+        std::assert_matches!(
             read_tlv(&[0x04, 0x80, 0x00], &mut offset, "test"),
             Err(SnmpError::UnsupportedIndefiniteLength { .. })
-        ));
+        );
 
         let mut offset = 0;
-        assert!(matches!(
+        std::assert_matches!(
             read_tlv(
                 &[0x04, 0x89, 0, 0, 0, 0, 0, 0, 0, 0, 0],
                 &mut offset,
                 "test"
             ),
             Err(SnmpError::UnsupportedLengthSize { actual: 9, .. })
-        ));
+        );
 
         // longueur déclarée au-delà du buffer
         let mut offset = 0;

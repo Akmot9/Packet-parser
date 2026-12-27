@@ -477,10 +477,9 @@ mod tests {
         // serveur les renvoie (RFC 8999 §6).
         let buf = version_negotiation(0xC0, &[0x11; 255], &[0x22; 21], &[0, 0, 0, 1]);
         let packet = QuicPacket::try_from(buf.as_slice()).expect("CID des invariants");
-        assert!(matches!(
+        std::assert_matches!(
             packet,
-            QuicPacket::VersionNegotiation { ref dcid, .. } if dcid.len == 255
-        ));
+            QuicPacket::VersionNegotiation { ref dcid, .. } if dcid.len == 255);
     }
 
     #[test]
@@ -568,7 +567,7 @@ mod tests {
             } => {
                 assert_eq!(header.version, 1);
                 assert!(token.is_empty());
-                assert!(matches!(payload, QuicPayload::EncryptedPayload(v) if v.len() == 20));
+                std::assert_matches!(payload, QuicPayload::EncryptedPayload(v) if v.len() == 20);
             }
             _ => panic!("expected Initial"),
         }
@@ -578,7 +577,7 @@ mod tests {
     fn test_error_short_buffer() {
         let buf = [0xC0u8]; // beaucoup trop court
         let res = QuicPacket::try_from(&buf[..]);
-        assert!(matches!(res, Err(QuicError::Truncated { .. })));
+        std::assert_matches!(res, Err(QuicError::Truncated { .. }));
     }
 
     #[test]
@@ -591,7 +590,7 @@ mod tests {
         buf.push(0); // dcid len
         buf.push(0); // scid len
         let res = QuicPacket::try_from(buf.as_slice());
-        assert!(matches!(res, Err(QuicError::NotLongHeader)));
+        std::assert_matches!(res, Err(QuicError::NotLongHeader));
     }
 
     #[test]
@@ -610,7 +609,7 @@ mod tests {
         // PN sur 1 octet (pn_length=1 via b0=0x80 -> pn_len_code=0 -> 1)
         buf.push(0x00);
         let res = QuicPacket::try_from(buf.as_slice());
-        assert!(matches!(res, Err(QuicError::FixedBitNotSet)));
+        std::assert_matches!(res, Err(QuicError::FixedBitNotSet));
     }
 
     #[test]
@@ -632,13 +631,13 @@ mod tests {
         buf.extend_from_slice(&[0xAA; 22]);
 
         let res = QuicPacket::try_from(buf.as_slice());
-        assert!(matches!(
+        std::assert_matches!(
             res,
             Err(QuicError::PayloadTooShort {
                 expected: 30,
                 available: 22
             })
-        ));
+        );
     }
 
     /// Un Initial v1 sans identifiants de connexion, jusqu'au champ Token
@@ -662,10 +661,10 @@ mod tests {
         buf.extend_from_slice(&[0xAA, 0xBB]); // les deux octets qu'une troncature lirait
         buf.extend_from_slice(&[0x01, 0x00]); // length = 1, PN
 
-        assert!(matches!(
+        std::assert_matches!(
             QuicPacket::try_from(buf.as_slice()),
             Err(QuicError::Truncated { .. })
-        ));
+        );
     }
 
     /// #273 : un champ Length de 2^32 + 2 suivi de deux octets. Tronquee a
@@ -677,10 +676,10 @@ mod tests {
         buf.extend_from_slice(&WIDE_VARINT); // length
         buf.extend_from_slice(&[0x00, 0xAA]); // les deux octets qu'une troncature lirait
 
-        assert!(matches!(
+        std::assert_matches!(
             QuicPacket::try_from(buf.as_slice()),
             Err(QuicError::PayloadTooShort { available: 2, .. })
-        ));
+        );
     }
 
     #[test]
@@ -703,7 +702,7 @@ mod tests {
                 assert!(header.fixed_bit);
 
                 // Type / version
-                assert!(matches!(header.packet_type, QuicPacketType::Initial));
+                std::assert_matches!(header.packet_type, QuicPacketType::Initial);
                 assert_eq!(header.version, 1);
 
                 // DCID / SCID
@@ -787,10 +786,9 @@ mod extra_tests {
                 assert_eq!(header.packet_number, None);
                 assert_eq!(header.length_field, 20);
                 assert_eq!(token, &[1, 2, 3]);
-                assert!(matches!(
+                std::assert_matches!(
                     payload,
-                    QuicPayload::EncryptedPayload(b) if b == part.as_slice()
-                ));
+                    QuicPayload::EncryptedPayload(b) if b == part.as_slice());
             }
             other => panic!("attendu Initial, obtenu {other:?}"),
         }
@@ -805,10 +803,9 @@ mod extra_tests {
         match packet {
             QuicPacket::Handshake { header, payload } => {
                 assert_eq!(header.packet_number, None);
-                assert!(matches!(
+                std::assert_matches!(
                     payload,
-                    QuicPayload::EncryptedPayload(b) if b == part.as_slice()
-                ));
+                    QuicPayload::EncryptedPayload(b) if b == part.as_slice());
             }
             other => panic!("attendu Handshake, obtenu {other:?}"),
         }
@@ -820,7 +817,7 @@ mod extra_tests {
         protected_part(&mut buf);
 
         let packet = QuicPacket::try_from(buf.as_slice()).expect("0-RTT valide");
-        assert!(matches!(packet, QuicPacket::OtherLong { .. }));
+        std::assert_matches!(packet, QuicPacket::OtherLong { .. });
     }
 
     #[test]
@@ -834,12 +831,11 @@ mod extra_tests {
         let packet = QuicPacket::try_from(buf.as_slice()).expect("Retry valide");
         match &packet {
             QuicPacket::OtherLong { header, payload } => {
-                assert!(matches!(header.packet_type, QuicPacketType::Retry));
+                std::assert_matches!(header.packet_type, QuicPacketType::Retry);
                 // Le payload brut reste token + tag (compat inchangee).
-                assert!(matches!(
+                std::assert_matches!(
                     payload,
-                    QuicPayload::EncryptedPayload(b) if b.len() == 19
-                ));
+                    QuicPayload::EncryptedPayload(b) if b.len() == 19);
             }
             other => panic!("attendu OtherLong, obtenu {other:?}"),
         }
@@ -870,13 +866,13 @@ mod extra_tests {
         let mut buf = long_header(0xF0); // Retry
         buf.extend_from_slice(&[0x00u8; 15]);
 
-        assert!(matches!(
+        std::assert_matches!(
             QuicPacket::try_from(buf.as_slice()),
             Err(QuicError::Truncated {
                 needed: 16,
                 remaining: 15
             })
-        ));
+        );
     }
 
     #[test]
@@ -950,34 +946,34 @@ mod extra_tests {
         let mut buf = vec![0xC0];
         buf.extend_from_slice(&2u32.to_be_bytes());
         buf.extend_from_slice(&[0, 0]);
-        assert!(matches!(
+        std::assert_matches!(
             QuicPacket::try_from(buf.as_slice()),
             Err(QuicError::UnsupportedVersion(2))
-        ));
+        );
         // tronqué au milieu du DCID
         let mut buf = vec![0xC0];
         buf.extend_from_slice(&1u32.to_be_bytes());
         buf.push(8); // dcid len 8 mais rien derrière
-        assert!(matches!(
+        std::assert_matches!(
             QuicPacket::try_from(buf.as_slice()),
             Err(QuicError::Truncated {
                 needed: 8,
                 remaining: 0
             })
-        ));
+        );
     }
 
     #[test]
     fn rejects_truncated_long_header() {
         // Version coupée en plein milieu (2 octets sur 4).
         let buf = [0xC0u8, 0x00, 0x00];
-        assert!(matches!(
+        std::assert_matches!(
             QuicPacket::try_from(&buf[..]),
             Err(QuicError::Truncated {
                 needed: 4,
                 remaining: 2
             })
-        ));
+        );
     }
 
     #[test]
@@ -985,26 +981,26 @@ mod extra_tests {
         let mut buf = long_header(0xC0); // Initial, PN len 1
         buf.push(0x20); // token len = 32 mais seulement 2 octets derrière
         buf.extend_from_slice(&[0x01, 0x02]);
-        assert!(matches!(
+        std::assert_matches!(
             QuicPacket::try_from(buf.as_slice()),
             Err(QuicError::Truncated {
                 needed: 32,
                 remaining: 2
             })
-        ));
+        );
     }
 
     #[test]
     fn rejects_truncated_varint_token_length() {
         let mut buf = long_header(0xC0); // Initial, PN len 1
         buf.push(0x80); // varint 4 octets annoncé, mais buffer fini
-        assert!(matches!(
+        std::assert_matches!(
             QuicPacket::try_from(buf.as_slice()),
             Err(QuicError::TruncatedVarint {
                 needed: 3,
                 remaining: 0
             })
-        ));
+        );
     }
 
     /// RFC 9001 §5.4.2 : un paquet trop court pour l'échantillon de la
@@ -1037,12 +1033,12 @@ mod extra_tests {
         let mut buf = long_header(0xE0);
         buf.push(30); // length = 30 mais un seul octet dispo
         buf.push(0x00);
-        assert!(matches!(
+        std::assert_matches!(
             QuicPacket::try_from(buf.as_slice()),
             Err(QuicError::PayloadTooShort {
                 expected: 30,
                 available: 1
             })
-        ));
+        );
     }
 }

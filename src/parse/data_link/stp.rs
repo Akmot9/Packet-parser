@@ -441,27 +441,27 @@ mod tests {
     /// Synthetique : troncatures aux differents seuils.
     #[test]
     fn rejects_truncated_bpdus() {
-        assert!(matches!(
+        std::assert_matches!(
             BpduPacket::try_from(&RST_BPDU_FRAME_2173[..3]),
             Err(StpError::InvalidLength {
                 expected: 4,
                 actual: 3,
             })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             BpduPacket::try_from(&RST_BPDU_FRAME_2173[..35]),
             Err(StpError::InvalidLength {
                 expected: 36,
                 actual: 35,
             })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             BpduPacket::try_from(&CONFIG_BPDU_FRAME_15[..20]),
             Err(StpError::InvalidLength {
                 expected: 35,
                 actual: 20,
             })
-        ));
+        );
     }
 
     /// Synthetique : identifiant de protocole non nul.

@@ -423,10 +423,7 @@ mod tests {
             extract_magic(b"RTPZ\x02\x01"),
             Err(RtpsParseError::InvalidMagic(*b"RTPZ"))
         );
-        assert!(matches!(
-            extract_magic(b"RT"),
-            Err(RtpsParseError::Truncated { .. })
-        ));
+        std::assert_matches!(extract_magic(b"RT"), Err(RtpsParseError::Truncated { .. }));
         assert_eq!(extract_version(2, 5), Ok((2, 5)));
         assert_eq!(
             extract_version(1, 2),

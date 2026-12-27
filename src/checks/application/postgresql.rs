@@ -343,10 +343,10 @@ mod tests {
             extract_message_type(b'R'),
             Ok(PostgreSqlMessageType::Authentication)
         );
-        assert!(matches!(
+        std::assert_matches!(
             extract_message_type(b'@'),
             Err(PostgreSqlError::InvalidMessageType(0x40))
-        ));
+        );
     }
 
     #[test]
@@ -357,25 +357,25 @@ mod tests {
 
     #[test]
     fn extract_typed_frame_rejects_short_header() {
-        assert!(matches!(
+        std::assert_matches!(
             extract_typed_frame(&[b'S', 0x00]),
             Err(PostgreSqlError::BufferTooSmall {
                 needed: POSTGRESQL_TYPED_HEADER_LEN,
                 actual: 2
             })
-        ));
+        );
     }
 
     #[test]
     fn extract_typed_frame_rejects_truncated_message() {
         let payload = [b'Q', 0x00, 0x00, 0x00, 0x20, b'S'];
-        assert!(matches!(
+        std::assert_matches!(
             extract_typed_frame(&payload),
             Err(PostgreSqlError::LengthMismatch {
                 expected: 33,
                 actual: 6
             })
-        ));
+        );
     }
 
     #[test]
@@ -406,24 +406,24 @@ mod tests {
     fn extract_untyped_frame_rejects_length_mismatch() {
         let mut payload = 12u32.to_be_bytes().to_vec();
         payload.extend_from_slice(&POSTGRESQL_PROTOCOL_VERSION_3_0.to_be_bytes());
-        assert!(matches!(
+        std::assert_matches!(
             extract_untyped_frame(&payload),
             Err(PostgreSqlError::LengthMismatch {
                 expected: 12,
                 actual: 8
             })
-        ));
+        );
     }
 
     #[test]
     fn extract_untyped_frame_rejects_short_header() {
-        assert!(matches!(
+        std::assert_matches!(
             extract_untyped_frame(&[0x00, 0x00, 0x00]),
             Err(PostgreSqlError::BufferTooSmall {
                 needed: POSTGRESQL_UNTYPED_HEADER_LEN,
                 actual: 3
             })
-        ));
+        );
     }
 
     #[test]
@@ -431,13 +431,13 @@ mod tests {
         assert_eq!(extract_parameter_value_length(-1), Ok(None));
         assert_eq!(extract_parameter_value_length(0), Ok(Some(0)));
         assert_eq!(extract_parameter_value_length(3), Ok(Some(3)));
-        assert!(matches!(
+        std::assert_matches!(
             extract_parameter_value_length(-2),
             Err(PostgreSqlError::InvalidFieldLength {
                 field: "parameter_value_length",
                 got: -2
             })
-        ));
+        );
     }
 
     #[test]
@@ -452,19 +452,19 @@ mod tests {
             assert_eq!(validate_startup_code(code), Ok(()));
         }
 
-        assert!(matches!(
+        std::assert_matches!(
             validate_startup_code(12_345),
             Err(PostgreSqlError::UnsupportedStartupCode(12_345))
-        ));
+        );
     }
 
     #[test]
     fn cursor_read_cstring_reports_missing_terminator_and_invalid_utf8() {
         let mut cur = Cursor::new(b"abc");
-        assert!(matches!(
+        std::assert_matches!(
             cur.read_cstring("field"),
             Err(PostgreSqlError::MissingNullTerminator { field: "field" })
-        ));
+        );
 
         let bytes = [0xFF, 0xFE, 0x00];
         let mut cur = Cursor::new(&bytes);

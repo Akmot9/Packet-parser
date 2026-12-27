@@ -99,7 +99,7 @@ fn every_datagram_is_valmet_dna_and_consistent_with_its_ip_header() {
         let source = ipv4(internet.source);
         assert_eq!(ipv4(internet.destination), group, "trame {number}");
         let transport = flow.transport.as_ref().expect("couche UDP");
-        assert!(matches!(transport.protocol, TransportProtocol::Udp));
+        std::assert_matches!(transport.protocol, TransportProtocol::Udp);
         let payload = transport.payload.expect("charge UDP");
 
         match (transport.source_port, transport.destination_port) {

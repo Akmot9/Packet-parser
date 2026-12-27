@@ -269,57 +269,57 @@ mod tests {
     #[test]
     fn test_extract_transaction_identifier() {
         assert_eq!(extract_transaction_identifier(&FRAME_2), Ok(0));
-        assert!(matches!(
+        std::assert_matches!(
             extract_transaction_identifier(&[0x00]),
             Err(ModbusTcpError::BufferTooSmall {
                 needed: 2,
                 actual: 1
             })
-        ));
+        );
     }
 
     #[test]
     fn test_extract_protocol_identifier() {
         assert_eq!(extract_protocol_identifier(&FRAME_2), Ok(0));
-        assert!(matches!(
+        std::assert_matches!(
             extract_protocol_identifier(&[0x00, 0x01, 0x00, 0x02, 0x00, 0x01, 0x01]),
             Err(ModbusTcpError::InvalidProtocolIdentifier { got: 2 })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             extract_protocol_identifier(&[0x00, 0x00, 0x00]),
             Err(ModbusTcpError::BufferTooSmall {
                 needed: 4,
                 actual: 3
             })
-        ));
+        );
     }
 
     #[test]
     fn test_extract_length() {
         assert_eq!(extract_length(&FRAME_2), Ok(6));
-        assert!(matches!(
+        std::assert_matches!(
             extract_length(&[0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF]),
             Err(ModbusTcpError::InvalidLengthField { got: 0 })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             extract_length(&[0x00, 0x00, 0x00, 0x00, 0x00]),
             Err(ModbusTcpError::BufferTooSmall {
                 needed: 6,
                 actual: 5
             })
-        ));
+        );
     }
 
     #[test]
     fn test_extract_unit_identifier() {
         assert_eq!(extract_unit_identifier(&FRAME_2), Ok(0xFF));
-        assert!(matches!(
+        std::assert_matches!(
             extract_unit_identifier(&[0x00, 0x00, 0x00, 0x00, 0x00, 0x06]),
             Err(ModbusTcpError::BufferTooSmall {
                 needed: MBAP_MIN_SIZE,
                 actual: 6
             })
-        ));
+        );
     }
 
     #[test]
@@ -329,13 +329,13 @@ mod tests {
         assert_eq!(function_code, 0x04);
         assert_eq!(pdu_data, &[0x08, 0xD2, 0x00, 0x02]);
 
-        assert!(matches!(
+        std::assert_matches!(
             extract_function_code(&[]),
             Err(ModbusTcpError::PduTooSmall {
                 needed: 1,
                 actual: 0
             })
-        ));
+        );
     }
 
     /// Modbus.pcap trames 1 et 2 : Read Holding Registers (une valeur) et sa

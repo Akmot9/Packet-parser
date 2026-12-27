@@ -233,9 +233,8 @@ fn the_long_envelope_is_cut_by_its_segment() {
     let mut records = segment.records();
     let record = records.next().expect("un enregistrement");
     assert!(record.is_truncated());
-    assert!(matches!(
+    std::assert_matches!(
         record,
-        NmfRecord::SizedEnvelope { declared_length: 50_253, payload } if payload.len() == 1456
-    ));
+        NmfRecord::SizedEnvelope { declared_length: 50_253, payload } if payload.len() == 1456);
     assert_eq!(records.next(), None);
 }

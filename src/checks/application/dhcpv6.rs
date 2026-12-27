@@ -84,10 +84,10 @@ mod tests {
     #[test]
     fn test_validate_dhcpv6_min_length() {
         assert!(validate_dhcpv6_min_length(&[0u8; 4]).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_dhcpv6_min_length(&[0u8; 3]),
             Err(Dhcpv6PacketParseError::PacketLength)
-        ));
+        );
     }
 
     #[test]
@@ -98,23 +98,23 @@ mod tests {
 
     #[test]
     fn test_extract_message_type_invalid() {
-        assert!(matches!(
+        std::assert_matches!(
             extract_message_type(&0),
             Err(Dhcpv6PacketParseError::MessageType { message_type: 0 })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             extract_message_type(&14),
             Err(Dhcpv6PacketParseError::MessageType { message_type: 14 })
-        ));
+        );
     }
 
     #[test]
     fn test_validate_dhcpv6_message_type_delegates() {
         assert!(validate_dhcpv6_message_type(1).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_dhcpv6_message_type(14),
             Err(Dhcpv6PacketParseError::MessageType { message_type: 14 })
-        ));
+        );
     }
 
     #[test]
@@ -148,9 +148,9 @@ mod tests {
 
     #[test]
     fn test_extract_transaction_id_too_short() {
-        assert!(matches!(
+        std::assert_matches!(
             extract_transaction_id(&[0x12, 0x34]),
             Err(Dhcpv6PacketParseError::PacketLength)
-        ));
+        );
     }
 }

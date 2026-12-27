@@ -668,7 +668,7 @@ mod tests {
 
         let result = extract_netbios_scope(&packet, 0);
 
-        assert!(matches!(result, Err(NbnsError::NameTooLong { .. })));
+        std::assert_matches!(result, Err(NbnsError::NameTooLong { .. }));
     }
 
     /// Synthetique : un pointeur doit viser strictement avant lui-meme.

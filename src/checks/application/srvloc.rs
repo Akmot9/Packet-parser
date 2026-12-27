@@ -374,10 +374,10 @@ mod tests {
 
     #[test]
     fn test_validate_packet_not_empty_err() {
-        assert!(matches!(
+        std::assert_matches!(
             validate_packet_not_empty(&[]),
             Err(SrvlocPacketParseError::InvalidPacketLength)
-        ));
+        );
     }
 
     #[test]
@@ -387,13 +387,13 @@ mod tests {
 
     #[test]
     fn test_ensure_len_truncated() {
-        assert!(matches!(
+        std::assert_matches!(
             ensure_len(&[0u8; 3], 5),
             Err(SrvlocPacketParseError::Truncated {
                 expected_at_least: 5,
                 actual: 3
             })
-        ));
+        );
     }
 
     #[test]
@@ -407,74 +407,74 @@ mod tests {
 
     #[test]
     fn test_validate_utf8_invalid() {
-        assert!(matches!(
+        std::assert_matches!(
             validate_utf8(&[0xFF, 0xFE], "url"),
             Err(SrvlocPacketParseError::InvalidUtf8("url"))
-        ));
+        );
     }
 
     #[test]
     fn test_validate_v1_header_length() {
         assert!(validate_v1_header_length(&[0u8; 12]).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_v1_header_length(&[0u8; 11]),
             Err(SrvlocPacketParseError::Truncated {
                 expected_at_least: 12,
                 actual: 11
             })
-        ));
+        );
     }
 
     #[test]
     fn test_validate_v2_header_length() {
         assert!(validate_v2_header_length(&[0u8; 14]).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_v2_header_length(&[0u8; 13]),
             Err(SrvlocPacketParseError::Truncated {
                 expected_at_least: 14,
                 actual: 13
             })
-        ));
+        );
     }
 
     #[test]
     fn test_extract_version_ok_and_empty() {
         assert_eq!(extract_version(&[1u8, 8]), Ok(1));
-        assert!(matches!(
+        std::assert_matches!(
             extract_version(&[]),
             Err(SrvlocPacketParseError::InvalidPacketLength)
-        ));
+        );
     }
 
     #[test]
     fn test_extract_function_valid_and_invalid() {
         assert_eq!(extract_function(1, 8), Ok(8));
-        assert!(matches!(
+        std::assert_matches!(
             extract_function(1, 11),
             Err(SrvlocPacketParseError::UnsupportedFunction {
                 version: 1,
                 function: 11
             })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             extract_function(2, 0),
             Err(SrvlocPacketParseError::UnsupportedFunction {
                 version: 2,
                 function: 0
             })
-        ));
+        );
     }
 
     #[test]
     fn test_extract_packet_length_v1() {
         assert_eq!(extract_packet_length_v1(&[0x00, 0x16]), Ok(22));
-        assert!(matches!(
+        std::assert_matches!(
             extract_packet_length_v1(&[0x00]),
             Err(SrvlocPacketParseError::Truncated {
                 expected_at_least: 2,
                 actual: 1
             })
-        ));
+        );
     }
 
     #[test]
@@ -486,10 +486,10 @@ mod tests {
     #[test]
     fn test_extract_language() {
         assert_eq!(extract_language(b"en"), Ok("en"));
-        assert!(matches!(
+        std::assert_matches!(
             extract_language(&[0xC0, 0x00]),
             Err(SrvlocPacketParseError::InvalidUtf8("language"))
-        ));
+        );
     }
 
     #[test]
@@ -513,13 +513,13 @@ mod tests {
 
         // Truncated quand il ne reste qu'un octet.
         let mut offset = 2;
-        assert!(matches!(
+        std::assert_matches!(
             extract_encoding(&buf, &mut offset),
             Err(SrvlocPacketParseError::Truncated {
                 expected_at_least: 4,
                 actual: 3
             })
-        ));
+        );
     }
 
     #[test]
@@ -530,13 +530,13 @@ mod tests {
         assert_eq!(offset, 2);
         assert_eq!(read_u24(&buf, &mut offset), Ok(0x56789A));
         assert_eq!(offset, 5);
-        assert!(matches!(
+        std::assert_matches!(
             read_u16(&buf, &mut offset),
             Err(SrvlocPacketParseError::Truncated {
                 expected_at_least: 7,
                 actual: 5
             })
-        ));
+        );
     }
 
     fn v1(buf: &[u8], encoding: u16) -> Result<(u16, Vec<u8>, String), SrvlocPacketParseError> {
@@ -634,13 +634,13 @@ mod tests {
         assert_eq!(offset, 1);
 
         let mut offset = 2;
-        assert!(matches!(
+        std::assert_matches!(
             read_u8(&buf, &mut offset),
             Err(SrvlocPacketParseError::Truncated {
                 expected_at_least: 3,
                 actual: 2
             })
-        ));
+        );
     }
 
     #[test]
@@ -655,13 +655,13 @@ mod tests {
 
         // Longueur declaree au-dela des bornes.
         let mut offset = 0;
-        assert!(matches!(
+        std::assert_matches!(
             extract_length_prefixed_str(&[0x00, 0x09, b'a'], &mut offset, "predicate"),
             Err(SrvlocPacketParseError::Truncated {
                 expected_at_least: 11,
                 actual: 3
             })
-        ));
+        );
     }
 
     #[test]
@@ -692,31 +692,31 @@ mod tests {
         // Longueur declaree au-dela des octets restants.
         let buf = [0x00, 0x02, 0x00, 0x20, 0x00];
         let mut offset = 0;
-        assert!(matches!(
+        std::assert_matches!(
             skip_auth_blocks(&buf, &mut offset, 1),
             Err(SrvlocPacketParseError::Truncated { .. })
-        ));
+        );
 
         // Longueur declaree sous le minimum du format (10 octets).
         let buf = [0x00, 0x02, 0x00, 0x02];
         let mut offset = 0;
-        assert!(matches!(
+        std::assert_matches!(
             skip_auth_blocks(&buf, &mut offset, 1),
             Err(SrvlocPacketParseError::InconsistentPacketLength {
                 declared: 2,
                 actual: 10
             })
-        ));
+        );
 
         // Compteur superieur au nombre de blocs presents.
         let buf = [
             0x00, 0x02, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // un seul bloc
         ];
         let mut offset = 0;
-        assert!(matches!(
+        std::assert_matches!(
             skip_auth_blocks(&buf, &mut offset, 2),
             Err(SrvlocPacketParseError::Truncated { .. })
-        ));
+        );
     }
 
     #[test]
@@ -727,9 +727,9 @@ mod tests {
         assert_eq!(offset, 2);
 
         let mut offset = 0;
-        assert!(matches!(
+        std::assert_matches!(
             extract_lang_tag(&[0xFF, 0xFE], &mut offset, 2),
             Err(SrvlocPacketParseError::InvalidUtf8("lang_tag"))
-        ));
+        );
     }
 }

@@ -8,6 +8,15 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
 
 ### Change
 
+- **MSRV : Rust 1.96** (#424), au lieu de 1.88. `rust-version`, le job
+  `MSRV` de la CI et `CONTRIBUTING.md` suivent. La raison est dans les
+  tests : `std::assert_matches!`, stable depuis 1.96, remplace les 618
+  `assert!(matches!(...))` de `src/` et de `tests/`, et un echec affiche
+  maintenant la valeur recue au lieu d'un simple `false`. La macro exige
+  `Debug` sur la valeur testee : quatre types internes le derivent
+  (`BerTlv`, `DecodedLink`, le `Cursor` de GIOP et `Guard`). L'API
+  publique ne change pas. Un projet qui depend de la crate doit compiler
+  avec Rust 1.96 ou plus.
 - **Les sondes FTP, SMTP et HTTP ne gardent plus rien** (#405, texte). La
   sonde FTP et la sonde SMTP construisaient la liste des lignes d'une
   reponse pour la jeter ; les trois recopiaient dans une `String` le texte

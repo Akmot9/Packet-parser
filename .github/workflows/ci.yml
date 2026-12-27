@@ -102,20 +102,20 @@ jobs:
           rust-toolchain: manual
 
   # La MSRV declaree dans Cargo.toml (rust-version) doit rester vraie :
-  # let-chains et is_multiple_of exigent 1.88. Seule la crate publiee est
-  # verifiee — les membres du workspace ne sont pas publies.
+  # std::assert_matches!, dans les tests, exige 1.96 (#424). Seule la crate
+  # publiee est verifiee — les membres du workspace ne sont pas publies.
   msrv:
-    name: MSRV 1.88
+    name: MSRV 1.96
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Install Rust 1.88
+      - name: Install Rust 1.96
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: "1.88"
+          toolchain: "1.96"
 
       - name: Cache cargo registry and target
         uses: Swatinem/rust-cache@v2

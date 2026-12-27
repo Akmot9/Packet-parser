@@ -113,13 +113,13 @@ mod tests {
     #[test]
     fn test_validate_tls_payload_length_truncated() {
         let err = validate_tls_payload_length(6, 5).unwrap_err();
-        assert!(matches!(
+        std::assert_matches!(
             err,
             TlsError::InconsistentLength {
                 declared: 6,
                 available: 5
             }
-        ));
+        );
     }
 
     #[test]
@@ -131,15 +131,15 @@ mod tests {
     #[test]
     fn test_extract_content_type_invalid() {
         let header = [99u8, 3, 3, 0, 5];
-        assert!(matches!(
+        std::assert_matches!(
             extract_content_type(&header),
             Err(TlsError::InvalidContentType(99))
-        ));
+        );
     }
 
     #[test]
     fn test_extract_content_type_empty_buffer() {
-        assert!(matches!(extract_content_type(&[]), Err(TlsError::TooShort)));
+        std::assert_matches!(extract_content_type(&[]), Err(TlsError::TooShort));
     }
 
     #[test]
@@ -154,18 +154,15 @@ mod tests {
     #[test]
     fn test_extract_version_invalid() {
         let header = [22u8, 3, 9, 0, 5];
-        assert!(matches!(
+        std::assert_matches!(
             extract_version(&header),
             Err(TlsError::InvalidVersion { major: 3, minor: 9 })
-        ));
+        );
     }
 
     #[test]
     fn test_extract_version_buffer_too_short() {
-        assert!(matches!(
-            extract_version(&[22u8, 3]),
-            Err(TlsError::TooShort)
-        ));
+        std::assert_matches!(extract_version(&[22u8, 3]), Err(TlsError::TooShort));
     }
 
     #[test]
@@ -176,10 +173,7 @@ mod tests {
 
     #[test]
     fn test_extract_length_buffer_too_short() {
-        assert!(matches!(
-            extract_length(&[22u8, 3, 3, 0]),
-            Err(TlsError::TooShort)
-        ));
+        std::assert_matches!(extract_length(&[22u8, 3, 3, 0]), Err(TlsError::TooShort));
     }
 
     #[test]
@@ -193,24 +187,24 @@ mod tests {
     fn test_validate_tls_record_complete_truncated() {
         // header (5) + payload (4) needs 9 bytes, only 6 remaining
         let err = validate_tls_record_complete(6, 4).unwrap_err();
-        assert!(matches!(
+        std::assert_matches!(
             err,
             TlsError::InconsistentLength {
                 declared: 4,
                 available: 1
             }
-        ));
+        );
     }
 
     #[test]
     fn test_validate_tls_record_complete_remaining_shorter_than_header() {
         let err = validate_tls_record_complete(3, 0).unwrap_err();
-        assert!(matches!(
+        std::assert_matches!(
             err,
             TlsError::InconsistentLength {
                 declared: 0,
                 available: 0
             }
-        ));
+        );
     }
 }

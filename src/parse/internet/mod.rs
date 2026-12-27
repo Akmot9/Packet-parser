@@ -444,7 +444,7 @@ mod tests {
             .expect("Delay_Req decode");
         assert_eq!(internet.protocol_name, "PTP");
         assert!(internet.source.is_none() && internet.payload_protocol.is_none());
-        assert!(matches!(internet.details, Some(InternetDetails::Ptp(_))));
+        std::assert_matches!(internet.details, Some(InternetDetails::Ptp(_)));
     }
 
     /// Synthetique : version ou type inconnus ne sont pas une corruption,
@@ -457,17 +457,17 @@ mod tests {
         let mut reserved_type = payload.clone();
         reserved_type[0] = 0x05;
         for bytes in [future_version, reserved_type] {
-            assert!(matches!(
+            std::assert_matches!(
                 Internet::try_from_network_parts(NetworkProtocol::Ptp, &bytes),
                 Err(InternetError::UnsupportedProtocol)
-            ));
+            );
         }
-        assert!(matches!(
+        std::assert_matches!(
             Internet::try_from_network_parts(NetworkProtocol::Ptp, &payload[..20]),
             Err(InternetError::PtpError(
                 PtpPacketParseError::Truncated { .. }
             ))
-        ));
+        );
     }
 
     /// Trame reelle (`goose/iti_GOOSE_DEMO.pcap` trame 1, apres l'etiquette
@@ -497,12 +497,12 @@ mod tests {
         let probed = Internet::try_from(payload.as_slice()).expect("sonde aveugle");
         assert_eq!(probed.protocol_name, "GOOSE");
         // Une trame coupee est corrompue, pas inconnue.
-        assert!(matches!(
+        std::assert_matches!(
             Internet::try_from_network_parts(NetworkProtocol::Goose, &payload[..100]),
             Err(InternetError::GooseError(
                 crate::errors::internet::goose::GooseParseError::LengthMismatch { .. }
             ))
-        ));
+        );
     }
 
     /// LLDPDU minimal (#177) : chassis MAC `00:11:22:33:44:55`, port
@@ -526,12 +526,12 @@ mod tests {
         let probed = Internet::try_from(payload.as_slice()).expect("sonde aveugle");
         assert_eq!(probed.protocol_name, "LLDP");
         // Coupe au milieu du Port ID : corrompu, pas inconnu.
-        assert!(matches!(
+        std::assert_matches!(
             Internet::try_from_network_parts(NetworkProtocol::Lldp, &payload[..12]),
             Err(InternetError::LldpError(
                 crate::errors::internet::lldp::LldpParseError::TlvOverflow { tlv_type: 2, .. }
             ))
-        ));
+        );
     }
     /// Reponse d'identite EAP reelle
     /// (`eapol/wireshark_15982_eap-tls-frag.pcap` trame 2), apres l'EtherType.
@@ -556,18 +556,18 @@ mod tests {
         );
         // Sans EtherType, quatre octets d'en-tete ne prouvent rien : EAPOL
         // n'est pas sonde a l'aveugle.
-        assert!(matches!(
+        std::assert_matches!(
             Internet::try_from(payload.as_slice()),
             Err(InternetError::UnsupportedProtocol)
-        ));
+        );
         // Coupe dans le corps : corrompu, pas inconnu.
-        assert!(matches!(
+        std::assert_matches!(
             Internet::try_from_network_parts(NetworkProtocol::Eapol, &payload[..10]),
             Err(InternetError::EapolError(EapolParseError::BodyOverflow {
                 declared: 13,
                 available: 6
             }))
-        ));
+        );
     }
     /// System ID reel (`The-Ultimate-PCAP.pcapng` trame 23603), apres
     /// l'EtherType `0x6002`, sans les quatre octets de fin de trame.
@@ -597,20 +597,20 @@ mod tests {
             };
             assert_eq!((message.data_length, message.code), (61, MopCode::SystemId));
             // Coupe dans le message : corrompu, pas inconnu.
-            assert!(matches!(
+            std::assert_matches!(
                 Internet::try_from_network_parts(protocol, &payload[..10]),
                 Err(InternetError::MopError(MopParseError::LengthOverflow {
                     declared: 61,
                     available: 8
                 }))
-            ));
+            );
         }
         // Sans EtherType, une longueur et un code ne prouvent rien : MOP
         // n'est pas sonde a l'aveugle.
-        assert!(matches!(
+        std::assert_matches!(
             Internet::try_from(payload.as_slice()),
             Err(InternetError::UnsupportedProtocol)
-        ));
+        );
     }
     use crate::parse::transport::protocols::TransportProtocol;
     use std::collections::hash_map::DefaultHasher;
@@ -681,7 +681,7 @@ mod tests {
         let packet: &[u8] = &[];
         let result = Internet::try_from(packet);
 
-        assert!(matches!(result, Err(InternetError::EmptyPacket)));
+        std::assert_matches!(result, Err(InternetError::EmptyPacket));
     }
 
     #[test]
@@ -834,7 +834,7 @@ mod tests {
 
         let result = Internet::try_from(packet.as_slice());
 
-        assert!(matches!(result, Err(InternetError::UnsupportedProtocol)));
+        std::assert_matches!(result, Err(InternetError::UnsupportedProtocol));
     }
 
     #[test]

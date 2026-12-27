@@ -221,10 +221,10 @@ mod tests {
     fn test_publish_qos3_rejected() {
         // QoS 3 (bits 1-2 à 11) : interdit par la spec.
         let packet: &[u8] = &[0x36, 0x05, 0x00, 0x03, b'a', b'/', b'b'];
-        assert!(matches!(
+        std::assert_matches!(
             MqttPacket::try_from(packet),
             Err(MqttError::InvalidQos { qos: 3 })
-        ));
+        );
     }
 
     #[test]
@@ -254,10 +254,10 @@ mod tests {
             0x10, 0x0E, 0x00, 0x04, b'A', b'B', b'C', b'D', 0x04, 0x02, 0x00, 0x3C, 0x00, 0x02,
             b'i', b'd',
         ];
-        assert!(matches!(
+        std::assert_matches!(
             MqttPacket::try_from(packet),
             Err(MqttError::InvalidProtocolName)
-        ));
+        );
     }
 
     #[test]
@@ -265,10 +265,10 @@ mod tests {
         // PUBACK dont le remaining length n'est ni 2 (v3) ni une forme v5
         // valide : c'était la première source de faux positifs.
         let packet: &[u8] = &[0x40, 0x08, 0x4C, 0xA3, 0x03, 0x97, 0x98, 0xA0, 0x38, 0xB0];
-        assert!(matches!(
+        std::assert_matches!(
             MqttPacket::try_from(packet),
             Err(MqttError::InvalidReasonCode { .. })
-        ));
+        );
     }
 
     #[test]
@@ -276,10 +276,10 @@ mod tests {
         // DISCONNECT v3 doit avoir un corps vide ; 0xF1 n'est pas un reason
         // code v5 plausible.
         let packet: &[u8] = &[0xE0, 0x02, 0xF1, 0x91];
-        assert!(matches!(
+        std::assert_matches!(
             MqttPacket::try_from(packet),
             Err(MqttError::InvalidReasonCode { .. })
-        ));
+        );
     }
 
     #[test]
@@ -294,10 +294,10 @@ mod tests {
     fn test_parse_subscribe_requires_flags_0010() {
         // SUBSCRIBE avec flags 0b0000 : invalide
         let bad: &[u8] = &[0x80, 0x05, 0x00, 0x01, 0x00, 0x01, b'a'];
-        assert!(matches!(
+        std::assert_matches!(
             MqttPacket::try_from(bad),
             Err(MqttError::InvalidHeaderFlags { .. })
-        ));
+        );
 
         // SUBSCRIBE avec flags 0b0010 : valide
         let good: &[u8] = &[0x82, 0x06, 0x00, 0x01, 0x00, 0x01, b'a', 0x00];
@@ -306,18 +306,18 @@ mod tests {
 
     #[test]
     fn test_packet_too_short() {
-        assert!(matches!(
+        std::assert_matches!(
             MqttPacket::try_from(&[0x10][..]),
             Err(MqttError::PacketTooShort { .. })
-        ));
+        );
     }
 
     #[test]
     fn test_invalid_packet_type() {
-        assert!(matches!(
+        std::assert_matches!(
             MqttPacket::try_from(&[0x00, 0x00][..]),
             Err(MqttError::InvalidPacketType { raw: 0 })
-        ));
+        );
     }
 
     /// Les quatre paquets v5 de #291, tels que tshark 4.6.9 les lit.
@@ -350,47 +350,47 @@ mod tests {
     #[test]
     fn test_truncated_remaining_length_varint() {
         // Octet de continuation sans octet suivant : varint tronqué.
-        assert!(matches!(
+        std::assert_matches!(
             MqttPacket::try_from(&[0x10, 0x80][..]),
             Err(MqttError::MalformedRemainingLength)
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             MqttPacket::try_from(&[0x10, 0xFF, 0xFF][..]),
             Err(MqttError::MalformedRemainingLength)
-        ));
+        );
     }
 
     #[test]
     fn test_remaining_length_overflow() {
-        assert!(matches!(
+        std::assert_matches!(
             MqttPacket::try_from(&[0xC0, 0xFF, 0xFF, 0xFF, 0xFF][..]),
             Err(MqttError::RemainingLengthOverflow)
-        ));
+        );
     }
 
     #[test]
     fn test_remaining_length_exceeds_buffer() {
-        assert!(matches!(
+        std::assert_matches!(
             MqttPacket::try_from(&[0xC0, 0x05][..]),
             Err(MqttError::RemainingLengthExceedsBuffer { .. })
-        ));
+        );
     }
 
     #[test]
     fn test_connect_variable_header_too_short() {
-        assert!(matches!(
+        std::assert_matches!(
             MqttPacket::try_from(&[0x10, 0x02, 0x00, 0x04][..]),
             Err(MqttError::VariableHeaderTooShort { .. })
-        ));
+        );
     }
 
     #[test]
     fn test_publish_invalid_topic_length() {
         // topic_len déclaré 10, seulement 1 octet dispo
-        assert!(matches!(
+        std::assert_matches!(
             MqttPacket::try_from(&[0x30, 0x03, 0x00, 0x0A, b'a'][..]),
             Err(MqttError::InvalidTopicLength { .. })
-        ));
+        );
     }
 
     #[test]

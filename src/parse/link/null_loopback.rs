@@ -169,18 +169,18 @@ mod tests {
     fn the_windows_af_inet6_value_is_refused_because_it_collides_with_ipx() {
         let mut ipv6 = vec![0x60, 0, 0, 0, 0, 0, 59, 64];
         ipv6.extend_from_slice(&[0u8; 32]);
-        assert!(matches!(
+        std::assert_matches!(
             NullLoopbackDecoder::decode(&frame(23, true, &ipv6)),
             Err(ParseError::InvalidLinkLayer(
                 LinkLayerError::InvalidAddressFamily { family: 23, .. }
             ))
-        ));
+        );
     }
 
     #[test]
     fn an_unknown_address_family_is_named_not_guessed() {
         let bytes = frame(0x1234, true, &IPV4_HEADER);
-        assert!(matches!(
+        std::assert_matches!(
             NullLoopbackDecoder::decode(&bytes),
             Err(ParseError::InvalidLinkLayer(
                 LinkLayerError::InvalidAddressFamily {
@@ -188,7 +188,7 @@ mod tests {
                     family: 0x1234
                 }
             ))
-        ));
+        );
     }
 
     #[test]
@@ -197,19 +197,19 @@ mod tests {
         // contredisent.
         let mut ipv6 = vec![0x60, 0, 0, 0, 0, 0, 59, 64];
         ipv6.extend_from_slice(&[0u8; 32]);
-        assert!(matches!(
+        std::assert_matches!(
             NullLoopbackDecoder::decode(&frame(AF_INET, true, &ipv6)),
             Err(ParseError::InvalidLinkLayer(
                 LinkLayerError::InvalidAddressFamily { .. }
             ))
-        ));
+        );
         // Et l'inverse : AF_INET6 annonce, paquet IPv4.
-        assert!(matches!(
+        std::assert_matches!(
             NullLoopbackDecoder::decode(&frame(AF_INET6[0], true, &IPV4_HEADER)),
             Err(ParseError::InvalidLinkLayer(
                 LinkLayerError::InvalidAddressFamily { .. }
             ))
-        ));
+        );
     }
 
     #[test]
@@ -219,28 +219,27 @@ mod tests {
         // octets recus, cinq au minimum -- et non de la tranche interne que
         // RawIpDecoder a vue.
         let bytes = frame(AF_INET, true, &[]);
-        assert!(matches!(
+        std::assert_matches!(
             NullLoopbackDecoder::decode(&bytes),
             Err(ParseError::InvalidLinkLayer(LinkLayerError::Truncated {
                 link_type: LinkType::NULL,
                 required: 5,
                 actual: 4,
             }))
-        ));
+        );
     }
 
     #[test]
     fn a_header_shorter_than_four_bytes_is_truncated() {
         for len in 0..HEADER_LEN {
             let bytes = vec![0x02; len];
-            assert!(matches!(
+            std::assert_matches!(
                 NullLoopbackDecoder::decode(&bytes),
                 Err(ParseError::InvalidLinkLayer(LinkLayerError::Truncated {
                     link_type: LinkType::NULL,
                     required: HEADER_LEN,
                     actual,
-                })) if actual == len
-            ));
+                })) if actual == len);
         }
     }
 }

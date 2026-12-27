@@ -174,10 +174,10 @@ fn every_frame_matches_the_tshark_oracle() {
                 ("esp", "natt") => {
                     assert_eq!(label(&flow), Some("ESP"), "{file}:{number}");
                     let payload = transport.payload.expect("payload UDP");
-                    assert!(matches!(
+                    std::assert_matches!(
                         UdpEncapsulation::classify(payload),
                         Ok(UdpEncapsulation::Esp(_))
-                    ));
+                    );
                     let esp = EspPacket::try_from(payload)
                         .unwrap_or_else(|error| panic!("{file}:{number} : {error}"));
                     assert_eq!(&esp_row(&esp, carrier), row, "{file}:{number}");

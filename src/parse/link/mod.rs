@@ -36,6 +36,7 @@ enum DecoderKind {
 }
 
 /// Format-neutral output consumed by the shared L3/L4/L7 pipeline.
+#[derive(Debug)]
 pub(crate) struct DecodedLink<'a> {
     layer: LinkLayer<'a>,
     network_protocol: NetworkProtocol,

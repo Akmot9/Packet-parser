@@ -149,10 +149,10 @@ mod tests {
     #[test]
     fn test_check_minimum_length_boundaries() {
         assert!(check_minimum_length(&[0u8; 24]).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             check_minimum_length(&[0u8; 23]),
             Err(BitcoinError::PacketTooShort { actual: 23 })
-        ));
+        );
     }
 
     #[test]
@@ -161,10 +161,10 @@ mod tests {
             check_magic_number(&[0xF9, 0xBE, 0xB4, 0xD9]).unwrap(),
             0xD9B4BEF9
         );
-        assert!(matches!(
+        std::assert_matches!(
             check_magic_number(&[0x99, 0xBE, 0xB4, 0xD9]),
             Err(BitcoinError::InvalidMagic { magic: 0xD9B4BE99 })
-        ));
+        );
     }
 
     #[test]
@@ -200,37 +200,37 @@ mod tests {
 
     #[test]
     fn test_check_magic_number_too_short() {
-        assert!(matches!(
+        std::assert_matches!(
             check_magic_number(&[0xF9, 0xBE]),
             Err(BitcoinError::PacketTooShort { actual: 2 })
-        ));
+        );
     }
 
     #[test]
     fn test_validate_total_length_ok_and_mismatch() {
         assert!(validate_total_length(&[0u8; 24], 0).is_ok());
         assert!(validate_total_length(&[0u8; 29], 5).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_total_length(&[0u8; 24], 5),
             Err(BitcoinError::LengthMismatch {
                 declared: 5,
                 actual_payload_len: 0,
                 actual_total_len: 24
             })
-        ));
+        );
     }
 
     #[test]
     fn test_validate_total_length_shorter_than_header() {
         // saturating_sub: pas d'underflow si le paquet est plus court que le header
-        assert!(matches!(
+        std::assert_matches!(
             validate_total_length(&[0u8; 10], 5),
             Err(BitcoinError::LengthMismatch {
                 declared: 5,
                 actual_payload_len: 0,
                 actual_total_len: 10
             })
-        ));
+        );
     }
 
     #[test]
@@ -243,18 +243,18 @@ mod tests {
     fn test_validate_command_bytes_non_ascii() {
         let mut bytes = *b"verack\0\0\0\0\0\0";
         bytes[2] = 0xC3; // non-ASCII embarque dans la commande
-        assert!(matches!(
+        std::assert_matches!(
             validate_command_bytes(&bytes),
             Err(BitcoinError::InvalidCommandBytes)
-        ));
+        );
     }
 
     #[test]
     fn test_validate_command_bytes_non_zero_padding() {
-        assert!(matches!(
+        std::assert_matches!(
             validate_command_bytes(b"verack\0x\0\0\0\0"),
             Err(BitcoinError::NonZeroPaddingAfterNull)
-        ));
+        );
     }
 
     #[test]
@@ -276,10 +276,10 @@ mod tests {
 
     #[test]
     fn test_parse_command_bytes_invalid() {
-        assert!(matches!(
+        std::assert_matches!(
             parse_command_bytes(&[0xFFu8; 12]),
             Err(BitcoinError::InvalidCommandBytes)
-        ));
+        );
     }
 
     #[test]
@@ -290,10 +290,10 @@ mod tests {
             0x00, // "verack"
         ];
         assert_eq!(extract_command(&packet).unwrap(), "verack");
-        assert!(matches!(
+        std::assert_matches!(
             extract_command(&packet[..10]),
             Err(BitcoinError::PacketTooShort { actual: 10 })
-        ));
+        );
     }
 
     #[test]
@@ -301,10 +301,10 @@ mod tests {
         let mut packet = [0u8; 20];
         packet[16] = 0x05; // length=5 (little-endian)
         assert_eq!(extract_length(&packet), Ok(5));
-        assert!(matches!(
+        std::assert_matches!(
             extract_length(&packet[..19]),
             Err(BitcoinError::PacketTooShort { actual: 19 })
-        ));
+        );
     }
 
     #[test]
@@ -312,10 +312,10 @@ mod tests {
         let mut packet = [0u8; 24];
         packet[20..24].copy_from_slice(&[0x5D, 0xF6, 0xE0, 0xE2]);
         assert_eq!(extract_checksum(&packet), Ok([0x5D, 0xF6, 0xE0, 0xE2]));
-        assert!(matches!(
+        std::assert_matches!(
             extract_checksum(&packet[..23]),
             Err(BitcoinError::PacketTooShort { actual: 23 })
-        ));
+        );
     }
 
     #[test]
@@ -328,9 +328,9 @@ mod tests {
         assert_eq!(payload.as_ptr(), packet[24..].as_ptr());
 
         assert!(extract_payload(&[0u8; 24]).expect("header seul").is_empty());
-        assert!(matches!(
+        std::assert_matches!(
             extract_payload(&[0u8; 23]),
             Err(BitcoinError::PacketTooShort { actual: 23 })
-        ));
+        );
     }
 }

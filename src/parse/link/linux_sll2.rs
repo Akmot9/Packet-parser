@@ -120,14 +120,13 @@ mod tests {
         let bytes = header(0x0800);
 
         for len in 0..HEADER_LEN {
-            assert!(matches!(
+            std::assert_matches!(
                 LinuxSll2Decoder::decode(&bytes[..len]),
                 Err(ParseError::InvalidLinkLayer(LinkLayerError::Truncated {
                     link_type: LinkType::LINUX_SLL2,
                     required: HEADER_LEN,
                     actual,
-                })) if actual == len
-            ));
+                })) if actual == len);
         }
     }
 
