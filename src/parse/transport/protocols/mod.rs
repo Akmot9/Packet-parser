@@ -505,321 +505,117 @@ mod tests {
 
     #[test]
     fn test_protocol_conversion() {
-        assert!(matches!(
-            TransportProtocol::from_u8(6),
-            TransportProtocol::Tcp
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(17),
-            TransportProtocol::Udp
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(1),
-            TransportProtocol::Icmp
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(58),
-            TransportProtocol::Ipv6Icmp
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(47),
-            TransportProtocol::Gre
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(50),
-            TransportProtocol::Esp
-        ));
+        std::assert_matches!(TransportProtocol::from_u8(6), TransportProtocol::Tcp);
+        std::assert_matches!(TransportProtocol::from_u8(17), TransportProtocol::Udp);
+        std::assert_matches!(TransportProtocol::from_u8(1), TransportProtocol::Icmp);
+        std::assert_matches!(TransportProtocol::from_u8(58), TransportProtocol::Ipv6Icmp);
+        std::assert_matches!(TransportProtocol::from_u8(47), TransportProtocol::Gre);
+        std::assert_matches!(TransportProtocol::from_u8(50), TransportProtocol::Esp);
 
         // IPv6 extension tests
-        assert!(matches!(
-            TransportProtocol::from_u8(0),
-            TransportProtocol::Hopopt
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(43),
-            TransportProtocol::Ipv6Route
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(44),
-            TransportProtocol::Ipv6Frag
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(59),
-            TransportProtocol::Ipv6NoNxt
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(60),
-            TransportProtocol::Ipv6Opts
-        ));
-        assert!(matches!(
+        std::assert_matches!(TransportProtocol::from_u8(0), TransportProtocol::Hopopt);
+        std::assert_matches!(TransportProtocol::from_u8(43), TransportProtocol::Ipv6Route);
+        std::assert_matches!(TransportProtocol::from_u8(44), TransportProtocol::Ipv6Frag);
+        std::assert_matches!(TransportProtocol::from_u8(59), TransportProtocol::Ipv6NoNxt);
+        std::assert_matches!(TransportProtocol::from_u8(60), TransportProtocol::Ipv6Opts);
+        std::assert_matches!(
             TransportProtocol::from_u8(135),
             TransportProtocol::MobilityHeader
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             TransportProtocol::from_u8(148),
             TransportProtocol::Unknown(148)
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             TransportProtocol::from_u8(252),
             TransportProtocol::Unknown(252)
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             TransportProtocol::from_u8(255),
             TransportProtocol::Reserved255
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             TransportProtocol::from_u8(254),
             TransportProtocol::Experimentation254
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             TransportProtocol::from_u8(253),
             TransportProtocol::Experimentation253
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(147),
-            TransportProtocol::BitEmu
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(146),
-            TransportProtocol::Homa
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(145),
-            TransportProtocol::Nsh
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(144),
-            TransportProtocol::Aggfrag
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(143),
-            TransportProtocol::Ethernet
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(142),
-            TransportProtocol::Rohc
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(141),
-            TransportProtocol::Wesp
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(140),
-            TransportProtocol::Shim6
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(139),
-            TransportProtocol::Hip
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(138),
-            TransportProtocol::Manet
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(137),
-            TransportProtocol::MplsInIp
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(136),
-            TransportProtocol::Udplite
-        ));
+        );
+        std::assert_matches!(TransportProtocol::from_u8(147), TransportProtocol::BitEmu);
+        std::assert_matches!(TransportProtocol::from_u8(146), TransportProtocol::Homa);
+        std::assert_matches!(TransportProtocol::from_u8(145), TransportProtocol::Nsh);
+        std::assert_matches!(TransportProtocol::from_u8(144), TransportProtocol::Aggfrag);
+        std::assert_matches!(TransportProtocol::from_u8(143), TransportProtocol::Ethernet);
+        std::assert_matches!(TransportProtocol::from_u8(142), TransportProtocol::Rohc);
+        std::assert_matches!(TransportProtocol::from_u8(141), TransportProtocol::Wesp);
+        std::assert_matches!(TransportProtocol::from_u8(140), TransportProtocol::Shim6);
+        std::assert_matches!(TransportProtocol::from_u8(139), TransportProtocol::Hip);
+        std::assert_matches!(TransportProtocol::from_u8(138), TransportProtocol::Manet);
+        std::assert_matches!(TransportProtocol::from_u8(137), TransportProtocol::MplsInIp);
+        std::assert_matches!(TransportProtocol::from_u8(136), TransportProtocol::Udplite);
 
-        assert!(matches!(
+        std::assert_matches!(
             TransportProtocol::from_u8(134),
             TransportProtocol::RsvpE2eIgnore
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(133),
-            TransportProtocol::Fc
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(132),
-            TransportProtocol::Sctp
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(131),
-            TransportProtocol::Pipe
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(130),
-            TransportProtocol::Sps
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(129),
-            TransportProtocol::Iplt
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(128),
-            TransportProtocol::Sscopmce
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(127),
-            TransportProtocol::Crudp
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(126),
-            TransportProtocol::Crtp
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(125),
-            TransportProtocol::Fire
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(TransportProtocol::from_u8(133), TransportProtocol::Fc);
+        std::assert_matches!(TransportProtocol::from_u8(132), TransportProtocol::Sctp);
+        std::assert_matches!(TransportProtocol::from_u8(131), TransportProtocol::Pipe);
+        std::assert_matches!(TransportProtocol::from_u8(130), TransportProtocol::Sps);
+        std::assert_matches!(TransportProtocol::from_u8(129), TransportProtocol::Iplt);
+        std::assert_matches!(TransportProtocol::from_u8(128), TransportProtocol::Sscopmce);
+        std::assert_matches!(TransportProtocol::from_u8(127), TransportProtocol::Crudp);
+        std::assert_matches!(TransportProtocol::from_u8(126), TransportProtocol::Crtp);
+        std::assert_matches!(TransportProtocol::from_u8(125), TransportProtocol::Fire);
+        std::assert_matches!(
             TransportProtocol::from_u8(124),
             TransportProtocol::IsisOverIpv4
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(123),
-            TransportProtocol::Ptp
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(122),
-            TransportProtocol::Sm
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(121),
-            TransportProtocol::Smp
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(120),
-            TransportProtocol::Uti
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(119),
-            TransportProtocol::Srp
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(118),
-            TransportProtocol::Stp
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(117),
-            TransportProtocol::Iatp
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(116),
-            TransportProtocol::Ddx
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(115),
-            TransportProtocol::L2tp
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(TransportProtocol::from_u8(123), TransportProtocol::Ptp);
+        std::assert_matches!(TransportProtocol::from_u8(122), TransportProtocol::Sm);
+        std::assert_matches!(TransportProtocol::from_u8(121), TransportProtocol::Smp);
+        std::assert_matches!(TransportProtocol::from_u8(120), TransportProtocol::Uti);
+        std::assert_matches!(TransportProtocol::from_u8(119), TransportProtocol::Srp);
+        std::assert_matches!(TransportProtocol::from_u8(118), TransportProtocol::Stp);
+        std::assert_matches!(TransportProtocol::from_u8(117), TransportProtocol::Iatp);
+        std::assert_matches!(TransportProtocol::from_u8(116), TransportProtocol::Ddx);
+        std::assert_matches!(TransportProtocol::from_u8(115), TransportProtocol::L2tp);
+        std::assert_matches!(
             TransportProtocol::from_u8(114),
             TransportProtocol::Any0HopProtocol
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(113),
-            TransportProtocol::Pgm
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(112),
-            TransportProtocol::Vrrp
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(111),
-            TransportProtocol::IpxInIp
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(TransportProtocol::from_u8(113), TransportProtocol::Pgm);
+        std::assert_matches!(TransportProtocol::from_u8(112), TransportProtocol::Vrrp);
+        std::assert_matches!(TransportProtocol::from_u8(111), TransportProtocol::IpxInIp);
+        std::assert_matches!(
             TransportProtocol::from_u8(110),
             TransportProtocol::CompaqPeer
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(109),
-            TransportProtocol::Snp
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(108),
-            TransportProtocol::Ipcomp
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(107),
-            TransportProtocol::AN
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(106),
-            TransportProtocol::Qnx
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(105),
-            TransportProtocol::Scps
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(104),
-            TransportProtocol::Aris
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(2),
-            TransportProtocol::Igmp
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(3),
-            TransportProtocol::Ggp
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(4),
-            TransportProtocol::Ipv4
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(5),
-            TransportProtocol::St
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(7),
-            TransportProtocol::Cbt
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(8),
-            TransportProtocol::Egp
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(9),
-            TransportProtocol::Igp
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(10),
-            TransportProtocol::BbnRccMon
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(11),
-            TransportProtocol::NvpIi
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(12),
-            TransportProtocol::Pup
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(13),
-            TransportProtocol::Argus
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(14),
-            TransportProtocol::Emcon
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(15),
-            TransportProtocol::Xnet
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(16),
-            TransportProtocol::Chaos
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(18),
-            TransportProtocol::Mux
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(19),
-            TransportProtocol::DcnMeas
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(20),
-            TransportProtocol::Hmp
-        ));
-        assert!(matches!(
-            TransportProtocol::from_u8(21),
-            TransportProtocol::Prm
-        ));
+        );
+        std::assert_matches!(TransportProtocol::from_u8(109), TransportProtocol::Snp);
+        std::assert_matches!(TransportProtocol::from_u8(108), TransportProtocol::Ipcomp);
+        std::assert_matches!(TransportProtocol::from_u8(107), TransportProtocol::AN);
+        std::assert_matches!(TransportProtocol::from_u8(106), TransportProtocol::Qnx);
+        std::assert_matches!(TransportProtocol::from_u8(105), TransportProtocol::Scps);
+        std::assert_matches!(TransportProtocol::from_u8(104), TransportProtocol::Aris);
+        std::assert_matches!(TransportProtocol::from_u8(2), TransportProtocol::Igmp);
+        std::assert_matches!(TransportProtocol::from_u8(3), TransportProtocol::Ggp);
+        std::assert_matches!(TransportProtocol::from_u8(4), TransportProtocol::Ipv4);
+        std::assert_matches!(TransportProtocol::from_u8(5), TransportProtocol::St);
+        std::assert_matches!(TransportProtocol::from_u8(7), TransportProtocol::Cbt);
+        std::assert_matches!(TransportProtocol::from_u8(8), TransportProtocol::Egp);
+        std::assert_matches!(TransportProtocol::from_u8(9), TransportProtocol::Igp);
+        std::assert_matches!(TransportProtocol::from_u8(10), TransportProtocol::BbnRccMon);
+        std::assert_matches!(TransportProtocol::from_u8(11), TransportProtocol::NvpIi);
+        std::assert_matches!(TransportProtocol::from_u8(12), TransportProtocol::Pup);
+        std::assert_matches!(TransportProtocol::from_u8(13), TransportProtocol::Argus);
+        std::assert_matches!(TransportProtocol::from_u8(14), TransportProtocol::Emcon);
+        std::assert_matches!(TransportProtocol::from_u8(15), TransportProtocol::Xnet);
+        std::assert_matches!(TransportProtocol::from_u8(16), TransportProtocol::Chaos);
+        std::assert_matches!(TransportProtocol::from_u8(18), TransportProtocol::Mux);
+        std::assert_matches!(TransportProtocol::from_u8(19), TransportProtocol::DcnMeas);
+        std::assert_matches!(TransportProtocol::from_u8(20), TransportProtocol::Hmp);
+        std::assert_matches!(TransportProtocol::from_u8(21), TransportProtocol::Prm);
     }
 
     #[test]

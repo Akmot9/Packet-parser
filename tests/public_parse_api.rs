@@ -234,7 +234,7 @@ fn assert_raw_l3_corruption(
     assert!(flow.application.is_none());
     let corrupted = flow.corrupted.expect("recognized but corrupt IP header");
     assert_eq!(corrupted.layer, CorruptedLayerKind::Internet);
-    assert!(matches!(corrupted.error, CorruptedLayerError::Internet(_)));
+    std::assert_matches!(corrupted.error, CorruptedLayerError::Internet(_));
 }
 
 fn assert_ethernet_apis_match(bytes: &[u8]) {
@@ -386,16 +386,16 @@ fn raw_borrowed_and_owned_models_share_a_schema_without_ethernet_fields() {
 
 #[test]
 fn raw_empty_and_invalid_version_are_structured_link_errors() {
-    assert!(matches!(
+    std::assert_matches!(
         parse(LinkType::RAW, &[]),
         Err(ParseError::InvalidLinkLayer(LinkLayerError::Truncated {
             link_type: LinkType::RAW,
             required: 1,
             actual: 0,
         }))
-    ));
+    );
 
-    assert!(matches!(
+    std::assert_matches!(
         parse(LinkType::RAW, &[0x70]),
         Err(ParseError::InvalidLinkLayer(
             LinkLayerError::InvalidIpVersion {
@@ -403,7 +403,7 @@ fn raw_empty_and_invalid_version_are_structured_link_errors() {
                 version: 7,
             }
         ))
-    ));
+    );
 }
 
 #[test]
@@ -533,14 +533,13 @@ fn every_short_linux_sll_header_is_a_structured_link_error() {
     let bytes = sll_ipv4_loopback_fixture();
 
     for len in 0..16 {
-        assert!(matches!(
+        std::assert_matches!(
             parse(LinkType::LINUX_SLL, &bytes[..len]),
             Err(ParseError::InvalidLinkLayer(LinkLayerError::Truncated {
                 link_type: LinkType::LINUX_SLL,
                 required: 16,
                 actual,
-            })) if actual == len
-        ));
+            })) if actual == len);
     }
 }
 
@@ -605,7 +604,7 @@ fn recognized_but_truncated_sll_network_payload_degrades_at_l3() {
                 .corrupted
                 .expect("recognized but corrupt network header");
             assert_eq!(corrupted.layer, CorruptedLayerKind::Internet);
-            assert!(matches!(corrupted.error, CorruptedLayerError::Internet(_)));
+            std::assert_matches!(corrupted.error, CorruptedLayerError::Internet(_));
         }
     }
 }
@@ -726,14 +725,13 @@ fn every_short_linux_sll2_header_is_a_structured_link_error() {
     let bytes = sll2_ipv4_tshark_vector();
 
     for len in 0..20 {
-        assert!(matches!(
+        std::assert_matches!(
             parse(LinkType::LINUX_SLL2, &bytes[..len]),
             Err(ParseError::InvalidLinkLayer(LinkLayerError::Truncated {
                 link_type: LinkType::LINUX_SLL2,
                 required: 20,
                 actual,
-            })) if actual == len
-        ));
+            })) if actual == len);
     }
 }
 
@@ -821,7 +819,7 @@ fn recognized_but_truncated_sll2_network_payload_degrades_at_l3() {
                 .corrupted
                 .expect("recognized but corrupt network header");
             assert_eq!(corrupted.layer, CorruptedLayerKind::Internet);
-            assert!(matches!(corrupted.error, CorruptedLayerError::Internet(_)));
+            std::assert_matches!(corrupted.error, CorruptedLayerError::Internet(_));
         }
     }
 }
@@ -830,14 +828,14 @@ fn recognized_but_truncated_sll2_network_payload_degrades_at_l3() {
 fn ethernet_bytes_labelled_as_linux_sll2_never_fall_back_to_ethernet() {
     let bytes = ethernet_frame_with_unknown_ethertype();
 
-    assert!(matches!(
+    std::assert_matches!(
         parse(LinkType::LINUX_SLL2, bytes.as_slice()),
         Err(ParseError::InvalidLinkLayer(LinkLayerError::Truncated {
             link_type: LinkType::LINUX_SLL2,
             required: 20,
             actual: 14,
         }))
-    ));
+    );
 }
 
 #[test]
@@ -846,10 +844,9 @@ fn unsupported_link_type_preserves_its_numeric_value() {
 
     let error = parse(unsupported, &[]).unwrap_err();
 
-    assert!(matches!(
+    std::assert_matches!(
         error,
-        ParseError::UnsupportedLinkType(actual) if actual == unsupported
-    ));
+        ParseError::UnsupportedLinkType(actual) if actual == unsupported);
 }
 
 #[test]
@@ -857,18 +854,17 @@ fn unsupported_link_type_never_falls_back_to_ethernet() {
     let bytes = ethernet_frame_with_unknown_ethertype();
     let error = parse(LinkType::BLUETOOTH_HCI_H4_WITH_PHDR, bytes.as_slice()).unwrap_err();
 
-    assert!(matches!(
+    std::assert_matches!(
         error,
         ParseError::UnsupportedLinkType(actual)
-            if actual == LinkType::BLUETOOTH_HCI_H4_WITH_PHDR
-    ));
+            if actual == LinkType::BLUETOOTH_HCI_H4_WITH_PHDR);
 }
 
 #[test]
 fn ethernet_bytes_labelled_as_raw_never_fall_back_to_ethernet() {
     let bytes = ethernet_frame_with_unknown_ethertype();
 
-    assert!(matches!(
+    std::assert_matches!(
         parse(LinkType::RAW, bytes.as_slice()),
         Err(ParseError::InvalidLinkLayer(
             LinkLayerError::InvalidIpVersion {
@@ -876,21 +872,21 @@ fn ethernet_bytes_labelled_as_raw_never_fall_back_to_ethernet() {
                 version: 0,
             }
         ))
-    ));
+    );
 }
 
 #[test]
 fn ethernet_bytes_labelled_as_linux_sll_never_fall_back_to_ethernet() {
     let bytes = ethernet_frame_with_unknown_ethertype();
 
-    assert!(matches!(
+    std::assert_matches!(
         parse(LinkType::LINUX_SLL, bytes.as_slice()),
         Err(ParseError::InvalidLinkLayer(LinkLayerError::Truncated {
             link_type: LinkType::LINUX_SLL,
             required: 16,
             actual: 14,
         }))
-    ));
+    );
 }
 
 #[test]
@@ -913,14 +909,13 @@ fn explicit_ethernet_errors_match_the_legacy_api() {
         let legacy = parse_through_legacy_api(bytes.as_slice()).unwrap_err();
 
         for error in [&explicit, &legacy] {
-            assert!(matches!(
+            std::assert_matches!(
                 error,
                 ParseError::InvalidLinkLayer(LinkLayerError::Truncated {
                     link_type: LinkType::ETHERNET,
                     required: 14,
                     actual,
-                }) if *actual == len
-            ));
+                }) if *actual == len);
         }
         assert_eq!(explicit.to_string(), legacy.to_string());
     }
@@ -977,14 +972,14 @@ fn ethernet_truncated_inside_its_vlan_stack_reports_exact_sizes() {
     frame.extend_from_slice(&[0x88, 0xA8, 0x00, 0xC8, 0x81, 0x00, 0x00, 0x68, 0x08]);
 
     let error = parse(LinkType::ETHERNET, frame.as_slice()).unwrap_err();
-    assert!(matches!(
+    std::assert_matches!(
         error,
         ParseError::InvalidLinkLayer(LinkLayerError::Truncated {
             link_type: LinkType::ETHERNET,
             required: 22,
             actual: 21,
         })
-    ));
+    );
 }
 
 #[test]
@@ -1183,11 +1178,10 @@ fn timed_api_rejects_unsupported_link_type_before_decoding() {
     )
     .unwrap_err();
 
-    assert!(matches!(
+    std::assert_matches!(
         error,
         ParseError::UnsupportedLinkType(actual)
-            if actual == LinkType::BLUETOOTH_HCI_H4_WITH_PHDR
-    ));
+            if actual == LinkType::BLUETOOTH_HCI_H4_WITH_PHDR);
     assert_eq!(timing.l2_ns, 0);
     assert_eq!(timing.l3_ns, 0);
     assert_eq!(timing.l4_ns, 0);

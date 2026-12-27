@@ -75,13 +75,13 @@ mod tests {
         let two_tags = [0u8; 22];
         assert!(validate_data_link_vlan_stack_length(&two_tags, 2).is_ok());
         assert!(validate_data_link_vlan_stack_length(&two_tags, 1).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_data_link_vlan_stack_length(&two_tags[..21], 2),
             Err(DataLinkError::DataLinkTooShort {
                 required: 22,
                 actual: 21
             })
-        ));
+        );
     }
 
     /// Un nombre de tags dont la taille requise deborde `usize` ne panique
@@ -94,13 +94,13 @@ mod tests {
             usize::MAX / VLAN_TAG_LEN,
             1 << (usize::BITS - 2),
         ] {
-            assert!(matches!(
+            std::assert_matches!(
                 validate_data_link_vlan_stack_length(&frame, tags),
                 Err(DataLinkError::DataLinkTooShort {
                     required: usize::MAX,
                     actual: 64
                 })
-            ));
+            );
         }
     }
 }

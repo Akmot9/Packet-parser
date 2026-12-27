@@ -518,13 +518,13 @@ mod tests {
             // Quatre octets seulement : il manque le type.
             let short = [2, 0, 0, 4, code, 7, 0, 4];
             let frame = EapolFrame::try_from(&short[..]).expect("EAPOL");
-            assert!(matches!(
+            std::assert_matches!(
                 frame.eap(),
                 Some(Err(EapolParseError::TruncatedEapHeader {
                     expected: 5,
                     actual: 4
                 }))
-            ));
+            );
         }
     }
 

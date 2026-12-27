@@ -819,10 +819,10 @@ mod tests {
                 Err(KerberosError::InvalidRecordMark(u32::from_be_bytes(mark)))
             );
         }
-        assert!(matches!(
+        std::assert_matches!(
             KerberosRecord::try_from(&[0, 0, 0, 14][..]),
             Err(KerberosError::TooShort { .. })
-        ));
+        );
         // La marque est comparee a la longueur du message avant que
         // l'en-tete soit lu : six octets de message suffisent.
         let mut cut = bytes[..10].to_vec();

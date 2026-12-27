@@ -102,20 +102,20 @@ jobs:
           rust-toolchain: manual
 
   # La MSRV declaree dans Cargo.toml (rust-version) doit rester vraie :
-  # let-chains et is_multiple_of exigent 1.88. Seule la crate publiee est
-  # verifiee — les membres du workspace ne sont pas publies.
+  # std::assert_matches!, dans les tests, exige 1.96 (#424). Seule la crate
+  # publiee est verifiee — les membres du workspace ne sont pas publies.
   msrv:
-    name: MSRV 1.88
+    name: MSRV 1.96
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Install Rust 1.88
+      - name: Install Rust 1.96
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: "1.88"
+          toolchain: "1.96"
 
       - name: Cache cargo registry and target
         uses: Swatinem/rust-cache@v2
@@ -123,40 +123,10 @@ jobs:
       - name: Check with MSRV
         run: cargo check -p packet_parser --all-features --all-targets --locked
 
-  # Ni la crate publiee ni ses tests n'ont de dependance systeme (pcap-file,
-  # qui lit les captures des tests, est du Rust pur) : elle doit compiler et
-  # passer ses tests hors Linux. Pas de job Windows, par decision : meme si
-  # la suite n'exige plus Npcap depuis le retrait des dev-dependencies
-  # pcap/pnet, on ne veut aucune adherence a cet ecosysteme (licence OEM). La
-  # suite reste portable — seul un separateur de chemin a du etre normalise
-  # pour Windows.
-  cross-os:
-    name: Tests ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest]
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache cargo registry and target
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: ". -> target\nplugin -> target"
-
-      - name: Run tests
-        run: cargo test -p packet_parser --all-features --all-targets --locked
-
-      # Le kit de plugins charge des .dylib sous macOS : son test
-      # d'integration en compile une et la charge (#319).
-      - name: Run plugin kit tests
-        run: cargo test --manifest-path plugin/Cargo.toml --locked
+  # Pas de job macOS ni Windows, par decision : la crate est du Rust pur,
+  # sans dependance systeme, et aucun utilisateur ne la deploie hors Linux.
+  # Le job macOS est retire le 2026-12-27 : GitHub ne fournissait plus de
+  # machine macos-latest a ce depot.
 
   # Une longueur de 32 bits lue sur le fil puis additionnee en `usize` tient
   # toujours en 64 bits et peut deborder en 32 : DNP3 (#180), PostgreSQL et
@@ -224,7 +194,7 @@ jobs:
   # Le kit des parseurs charges a l'execution (#319) a son propre workspace,
   # comme fuzz/ et tools/lab/ : rien d'autre ne le compile. Son test
   # d'integration construit le plugin de demonstration en .so, le charge et
-  # le rejoue ; macOS le fait aussi, dans le job cross-os.
+  # le rejoue.
   plugin:
     name: Plugin kit
     runs-on: ubuntu-latest

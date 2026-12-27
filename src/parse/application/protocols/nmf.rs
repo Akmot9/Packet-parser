@@ -385,7 +385,7 @@ mod tests {
         assert_eq!(records.len(), 5);
         assert_eq!(records[0], NmfRecord::Version { major: 1, minor: 0 });
         assert_eq!(records[1], NmfRecord::Mode(NmfMode::Duplex));
-        assert!(matches!(records[2], NmfRecord::Via(via) if via.len() == 41));
+        std::assert_matches!(records[2], NmfRecord::Via(via) if via.len() == 41);
         assert_eq!(records[3], NmfRecord::KnownEncoding(8));
         assert_eq!(records[4], NmfRecord::PreambleEnd);
         assert!(NmfSegment::is_blind_match(&bytes));
@@ -462,7 +462,7 @@ mod tests {
         assert_eq!(records[0], NmfRecord::ExtensibleEncoding("a/b"));
         assert_eq!(records[1], NmfRecord::UpgradeRequest("tls"));
         assert_eq!(records[2], NmfRecord::Fault("f"));
-        assert!(matches!(records[3], NmfRecord::UnsizedEnvelope { chunks } if chunks.len() == 5));
+        std::assert_matches!(records[3], NmfRecord::UnsizedEnvelope { chunks } if chunks.len() == 5);
         assert_eq!(
             records
                 .iter()

@@ -1060,7 +1060,7 @@ fn decode_as_protocols_resolve_to_table_rules() {
 fn decode_as_ethernet_ip_follows_the_transport() {
     let (label, guard, probe) = DecodeAsProtocol::EthernetIp.rule(TransportProtocol::Tcp);
     assert_eq!(label, ApplicationProtocol::EthernetIp);
-    assert!(matches!(guard, Guard::Tcp));
+    std::assert_matches!(guard, Guard::Tcp);
     assert_eq!(probe as u32, ProbeId::EthernetIpTcp as u32);
     let (_, _, probe) = DecodeAsProtocol::EthernetIp.rule(TransportProtocol::Udp);
     assert_eq!(probe as u32, ProbeId::EthernetIp as u32);

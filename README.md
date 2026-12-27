@@ -36,7 +36,7 @@ next layers as `None` when parsing cannot safely continue.
 
 ```toml
 [dependencies]
-packet_parser = "13.5.0"
+packet_parser = "13.6.0"
 hex = "0.4" # only to decode the hexadecimal dump of the example below
 ```
 
@@ -140,7 +140,7 @@ and [the book](https://akmot9.github.io/packet-parser-book/).
 - **Fuzzed every night** (51 targets); `cargo semver-checks` and a [benchmark](benches) on every pull request.
 - **Semver covers everything public**, the protocol decoders included: a decoder
   changes by addition, or in a major release with its migration guide.
-- **No system dependency**: pure Rust, tested on Linux and macOS.
+- **No system dependency**: pure Rust, tested on Linux (64 and 32 bits).
 
 ![Time to parse one reference packet, by published version](images/perf_by_version.svg)
 

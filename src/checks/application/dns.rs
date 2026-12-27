@@ -310,14 +310,14 @@ mod tests {
     fn count_parsers_reject_short_slices_without_panicking() {
         let short_counts = [0_u8; 7];
 
-        assert!(matches!(
+        std::assert_matches!(
             validate_and_parse_count(&short_counts),
             Err(DnsHeaderError::PacketTooShort)
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             parse_count_allow_empty_question(&short_counts),
             Err(DnsHeaderError::PacketTooShort)
-        ));
+        );
     }
 
     // Valeurs de flags synthetiques : elles ciblent chaque regle de
@@ -382,36 +382,36 @@ mod tests {
 
         // Zero question : ecarte dans les deux sens.
         let zero_questions = [0, 0, 0, 1, 0, 0, 0, 0];
-        assert!(matches!(
+        std::assert_matches!(
             parse_and_validate_llmnr_counts(&zero_questions, true),
             Err(DnsHeaderError::InvalidCounts)
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             parse_and_validate_llmnr_counts(&zero_questions, false),
             Err(DnsHeaderError::InvalidCounts)
-        ));
+        );
 
         // Deux questions : ecarte aussi.
         let two_questions = [0, 2, 0, 0, 0, 0, 0, 0];
-        assert!(matches!(
+        std::assert_matches!(
             parse_and_validate_llmnr_counts(&two_questions, true),
             Err(DnsHeaderError::InvalidCounts)
-        ));
+        );
     }
 
     #[test]
     fn llmnr_counts_reject_records_in_query_but_allow_them_in_response() {
         // Une requete ne transporte ni answer ni authority.
         let query_with_answer = [0, 1, 0, 1, 0, 0, 0, 0];
-        assert!(matches!(
+        std::assert_matches!(
             parse_and_validate_llmnr_counts(&query_with_answer, true),
             Err(DnsHeaderError::InvalidCounts)
-        ));
+        );
         let query_with_authority = [0, 1, 0, 0, 0, 1, 0, 0];
-        assert!(matches!(
+        std::assert_matches!(
             parse_and_validate_llmnr_counts(&query_with_authority, true),
             Err(DnsHeaderError::InvalidCounts)
-        ));
+        );
 
         // Une reponse porte ses answers.
         let response_with_answer = [0, 1, 0, 1, 0, 0, 0, 0];
@@ -424,10 +424,10 @@ mod tests {
     #[test]
     fn llmnr_counts_reject_short_slices_without_panicking() {
         let short_counts = [0_u8; 7];
-        assert!(matches!(
+        std::assert_matches!(
             parse_and_validate_llmnr_counts(&short_counts, true),
             Err(DnsHeaderError::PacketTooShort)
-        ));
+        );
     }
 
     #[test]

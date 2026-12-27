@@ -360,10 +360,10 @@ mod tests {
         assert_eq!(unmarked.authentication.unwrap().md5_digest(), None);
         let mut changed = bytes.clone();
         changed[4] = 0;
-        assert!(matches!(
+        std::assert_matches!(
             VrrpPacket::try_from(changed.as_slice()),
             Err(VrrpError::LengthMismatch { actual: 50, .. })
-        ));
+        );
     }
 
     #[test]

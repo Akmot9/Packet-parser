@@ -480,10 +480,10 @@ mod tests {
             Err(RtcpError::InvalidPadding)
         );
         // Le bourrage ne compte pas dans la taille minimale du type.
-        assert!(matches!(
+        std::assert_matches!(
             RtcpCompound::try_from(hex("a0c9000100000004").as_slice()),
             Err(RtcpError::PacketTooShortForType { .. })
-        ));
+        );
     }
 
     #[test]

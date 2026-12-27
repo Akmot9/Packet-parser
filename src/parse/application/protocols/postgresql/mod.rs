@@ -907,10 +907,10 @@ mod detection_tests {
             assert_eq!(message_type.name(), *expected_name);
         }
 
-        assert!(matches!(
+        std::assert_matches!(
             PostgreSqlMessageType::try_from(b'@'),
             Err(PostgreSqlError::InvalidMessageType(_))
-        ));
+        );
 
         // Types sans octet sur le fil, juste le nom
         assert_eq!(PostgreSqlMessageType::CancelRequest.name(), "CancelRequest");
@@ -1126,10 +1126,7 @@ mod detection_tests {
     fn flush_with_body_stays_raw() {
         let payload = typed(b'H', &[0x01]);
         let packet = PostgreSqlPacket::try_from(payload.as_slice()).unwrap();
-        assert!(matches!(
-            packet.messages[0].body,
-            PostgreSqlMessageBody::Raw(_)
-        ));
+        std::assert_matches!(packet.messages[0].body, PostgreSqlMessageBody::Raw(_));
     }
 
     #[test]

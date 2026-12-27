@@ -443,12 +443,12 @@ fn wireguard_over_ipv6_follows_the_same_rules() {
     let recognised = |payload: &[u8], destination: u16, config: &ParseConfig| {
         let frame = ipv6_udp_frame(40_000, destination, payload);
         let flow = parse_with(LinkType::IPV6, &frame, config).expect("trame IPv6");
-        assert!(matches!(
+        std::assert_matches!(
             flow.internet
                 .as_ref()
                 .and_then(|internet| internet.details.as_ref()),
             Some(InternetDetails::Ipv6(_))
-        ));
+        );
         wireguard_level(&flow).is_some()
     };
     let none = ParseConfig::new();

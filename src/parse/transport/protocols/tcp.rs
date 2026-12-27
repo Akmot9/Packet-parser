@@ -238,7 +238,7 @@ mod tests {
         // Only 19 bytes (minimum is 20)
         let short_packet = [0u8; 19];
         let result = TcpPacket::try_from(&short_packet[..]);
-        assert!(matches!(result, Err(TcpError::PacketTooShort)));
+        std::assert_matches!(result, Err(TcpError::PacketTooShort));
     }
 
     #[test]
@@ -247,7 +247,7 @@ mod tests {
         let mut packet = [0u8; 20];
         packet[12] = 0x10; // Data offset = 1 (4 bytes)
         let result = TcpPacket::try_from(&packet[..]);
-        assert!(matches!(result, Err(TcpError::InvalidDataOffset(1))));
+        std::assert_matches!(result, Err(TcpError::InvalidDataOffset(1)));
     }
 
     #[test]
@@ -258,7 +258,7 @@ mod tests {
 
         // The packet is too short (15 bytes) to be a valid TCP header (minimum 20 bytes)
         let result = TcpPacket::try_from(packet_data.as_slice());
-        assert!(matches!(result, Err(TcpError::PacketTooShort)));
+        std::assert_matches!(result, Err(TcpError::PacketTooShort));
     }
 
     #[test]
@@ -271,10 +271,10 @@ mod tests {
         // lisible (data offset 13 mots, dans le buffer), mais ses bits
         // reserves sont non nuls — decode, et signale comme anomalie.
         let packet = TcpPacket::try_from(packet_data.as_slice()).expect("en-tete lisible");
-        assert!(matches!(
+        std::assert_matches!(
             packet.anomaly(),
             Some(TcpError::ReservedBitsSet { bits: 2 })
-        ));
+        );
     }
 
     #[test]
@@ -288,10 +288,10 @@ mod tests {
         let packet = TcpPacket::try_from(&segment[..]).expect("en-tete lisible");
         assert_eq!(packet.header.source_port, 12345);
         assert!(packet.header.syn && packet.header.fin);
-        assert!(matches!(
+        std::assert_matches!(
             packet.anomaly(),
             Some(TcpError::InvalidFlags { flags: 0x03 })
-        ));
+        );
 
         // SYN seul : aucun signalement.
         segment[13] = 0x02;

@@ -25,8 +25,8 @@ CI already runs these on every PR ([`ci.yml`](.github/workflows/ci.yml),
 
 - `cargo fmt --all -- --check`, `cargo audit` and `cargo deny check`;
 - `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, on the latest stable;
-- `cargo test --workspace --all-features --locked`, and the crate tests on macOS;
-- `cargo check -p packet_parser --all-features --all-targets --locked` on 1.88, the MSRV;
+- `cargo test --workspace --all-features --locked`, and the crate tests on a 32-bit target (`i686-unknown-linux-musl`);
+- `cargo check -p packet_parser --all-features --all-targets --locked` on 1.96, the MSRV;
 - the crate tests on a 32-bit target, `i686-unknown-linux-musl` (job `i686`, #399): a length read
   from the wire and added as a `usize` overflows there and nowhere else;
 - `cargo semver-checks` against the latest crates.io version (job `semver`, #213);
@@ -88,7 +88,7 @@ in French.
 
 ## Releasing a version
 
-As done for 11.7.0, 11.8.0, 11.8.1, 11.8.2, 12.0.0, 12.1.0, 13.0.0, 13.1.0, 13.1.1, 13.2.0, 13.3.0, 13.4.0, 13.4.1 and 13.5.0 (#206, #229, #242, #251, #267, #286, #322, #337, #339, #344, #366, #389, #406, #421):
+As done for 11.7.0, 11.8.0, 11.8.1, 11.8.2, 12.0.0, 12.1.0, 13.0.0, 13.1.0, 13.1.1, 13.2.0, 13.3.0, 13.4.0, 13.4.1, 13.5.0 and 13.6.0 (#206, #229, #242, #251, #267, #286, #322, #337, #339, #344, #366, #389, #406, #421, #432):
 
 1. From an up-to-date `main`, create `chore/release-X.Y.Z`. Read `[Non publie]` to
    choose patch, minor or major. A major must be planned in the ROADMAP and come

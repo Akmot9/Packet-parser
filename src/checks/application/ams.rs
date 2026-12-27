@@ -227,20 +227,20 @@ mod tests {
 
     #[test]
     fn test_extract_net_ids_too_short() {
-        assert!(matches!(
+        std::assert_matches!(
             extract_target_net_id(&[0, 0, 0]),
             Err(AmsParseError::HeaderTooShort {
                 expected: 6,
                 actual: 3
             })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             extract_sender_net_id(&[]),
             Err(AmsParseError::HeaderTooShort {
                 expected: 6,
                 actual: 0
             })
-        ));
+        );
     }
 
     #[test]
@@ -251,34 +251,34 @@ mod tests {
 
     #[test]
     fn test_extract_u16_fields_too_short() {
-        assert!(matches!(
+        std::assert_matches!(
             extract_target_port(&[0x01]),
             Err(AmsParseError::HeaderTooShort {
                 expected: 2,
                 actual: 1
             })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             extract_sender_port(&[]),
             Err(AmsParseError::HeaderTooShort {
                 expected: 2,
                 actual: 0
             })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             extract_cmd_id(&[]),
             Err(AmsParseError::HeaderTooShort {
                 expected: 2,
                 actual: 0
             })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             extract_state_flags(&[0x04]),
             Err(AmsParseError::HeaderTooShort {
                 expected: 2,
                 actual: 1
             })
-        ));
+        );
     }
 
     #[test]
@@ -330,31 +330,31 @@ mod tests {
 
     #[test]
     fn ams_tcp_header_refuses_reserved_bits_and_overlong_lengths() {
-        assert!(matches!(
+        std::assert_matches!(
             extract_ams_tcp_message(&[0, 0, 0, 0, 0]),
             Err(AmsParseError::HeaderTooShort {
                 expected: 6,
                 actual: 5
             })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             extract_ams_tcp_message(&[1, 0, 0, 0, 0, 0]),
             Err(AmsParseError::InvalidTcpReserved(0x0001))
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             extract_ams_tcp_message(&[0, 0, 4, 0, 0, 0, 1, 2, 3]),
             Err(AmsParseError::TcpLengthExceedsSegment {
                 length: 4,
                 available: 3
             })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             extract_ams_tcp_message(&[0, 0, 0xFF, 0xFF, 0xFF, 0xFF]),
             Err(AmsParseError::TcpLengthExceedsSegment {
                 length: u32::MAX,
                 available: 0
             })
-        ));
+        );
     }
 
     #[test]
@@ -369,26 +369,26 @@ mod tests {
 
     #[test]
     fn test_extract_u32_fields_too_short() {
-        assert!(matches!(
+        std::assert_matches!(
             extract_cb_data(&[1, 2, 3]),
             Err(AmsParseError::HeaderTooShort {
                 expected: 4,
                 actual: 3
             })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             extract_error_code(&[]),
             Err(AmsParseError::HeaderTooShort {
                 expected: 4,
                 actual: 0
             })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             extract_invoke_id(&[0; 2]),
             Err(AmsParseError::HeaderTooShort {
                 expected: 4,
                 actual: 2
             })
-        ));
+        );
     }
 }

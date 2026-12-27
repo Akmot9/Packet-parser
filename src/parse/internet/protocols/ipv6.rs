@@ -271,7 +271,7 @@ mod tests {
         ];
 
         let result = Ipv6Packet::try_from(&data[..]);
-        assert!(matches!(result, Err(Ipv6Error::InvalidVersion(4))));
+        std::assert_matches!(result, Err(Ipv6Error::InvalidVersion(4)));
     }
 
     #[test]
@@ -279,13 +279,13 @@ mod tests {
         // Packet too short (only 39 bytes)
         let data = [0u8; 39];
         let result = Ipv6Packet::try_from(&data[..]);
-        assert!(matches!(
+        std::assert_matches!(
             result,
             Err(Ipv6Error::InvalidLength {
                 expected: 40,
                 actual: 39
             })
-        ));
+        );
     }
 
     /// Fixed IPv6 header with the given next header and payload length.
@@ -361,7 +361,7 @@ mod tests {
 
         let result = Ipv6Packet::try_from(&data[..]);
 
-        assert!(matches!(result, Err(Ipv6Error::InvalidExtensionHeader(_))));
+        std::assert_matches!(result, Err(Ipv6Error::InvalidExtensionHeader(_)));
     }
 
     #[test]
@@ -375,12 +375,12 @@ mod tests {
         data[5] = 100;
 
         let result = Ipv6Packet::try_from(&data[..]);
-        assert!(matches!(
+        std::assert_matches!(
             result,
             Err(Ipv6Error::InvalidPayloadLength {
                 expected: 100,
                 actual: 0
             })
-        ));
+        );
     }
 }

@@ -339,14 +339,14 @@ mod tests {
     fn test_validate_ntp_packet_length() {
         assert!(validate_ntp_packet_length(&[0u8; 48]).is_ok());
         assert!(validate_ntp_packet_length(&[0u8; 60]).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_ntp_packet_length(&[0u8; 47]),
             Err(NtpPacketParseError::InvalidPacketLength)
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             validate_ntp_packet_length(&[]),
             Err(NtpPacketParseError::InvalidPacketLength)
-        ));
+        );
     }
 
     #[test]
@@ -362,10 +362,10 @@ mod tests {
         // Transmis avant d'etre recu, sur la meme horloge.
         let receive = at(1_700_000_003, 0);
         let transmit = at(1_700_000_002, u32::MAX);
-        assert!(matches!(
+        std::assert_matches!(
             validate_datetime_ordering(receive, transmit),
             Err(NtpPacketParseError::InconsistentTimestamps)
-        ));
+        );
     }
 
     /// #161 : un horodatage nul est inconnu, pas anterieur a tout.
@@ -432,10 +432,10 @@ mod tests {
             Some("XGPS")
         );
         for bytes in [[0u8; 4], *b"G PS", *b" GPS"] {
-            assert!(matches!(
+            std::assert_matches!(
                 extract_reference_id(1, &bytes),
                 Err(NtpPacketParseError::InvalidReferenceIdForStratum1)
-            ));
+            );
         }
     }
 
@@ -444,10 +444,10 @@ mod tests {
         let stratum = 1;
         let payload = [0x80, 0x00, 0x00, 0x00]; // Valeur non ASCII
         let result = extract_reference_id(stratum, &payload);
-        assert!(matches!(
+        std::assert_matches!(
             result,
             Err(NtpPacketParseError::InvalidReferenceIdForStratum1)
-        ));
+        );
     }
 
     /// #165 : au stratum 0, un client non synchronise met ce qu'il veut la
@@ -491,10 +491,10 @@ mod tests {
     #[test]
     fn test_extract_reference_id_too_short() {
         let result = extract_reference_id(2, &[8, 8]);
-        assert!(matches!(
+        std::assert_matches!(
             result,
             Err(NtpPacketParseError::InvalidReferenceIdForHigherStratum)
-        ));
+        );
     }
 
     #[test]
@@ -576,22 +576,22 @@ mod tests {
     fn test_extract_timestamp_invalid_size() {
         let payload = [0u8; 4];
         let result = extract_timestamp(&payload);
-        assert!(matches!(
+        std::assert_matches!(
             result,
             Err(NtpPacketParseError::InvalidTimestampSize { received: 4 })
-        ));
+        );
     }
 
     #[test]
     fn test_extract_root_delay_and_dispersion_too_short() {
-        assert!(matches!(
+        std::assert_matches!(
             extract_root_delay(&[0x00, 0x01]),
             Err(NtpPacketParseError::InvalidPacketLength)
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             extract_root_dispersion(&[0x00]),
             Err(NtpPacketParseError::InvalidPacketLength)
-        ));
+        );
     }
 
     #[test]

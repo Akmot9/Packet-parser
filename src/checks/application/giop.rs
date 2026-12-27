@@ -240,55 +240,46 @@ mod tests {
     #[test]
     fn test_ensure_min_len() {
         assert!(ensure_min_len(&[0u8; GIOP_HEADER_LEN]).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             ensure_min_len(&[0u8; GIOP_HEADER_LEN - 1]),
             Err(GiopParseError::InvalidSize)
-        ));
+        );
     }
 
     #[test]
     fn test_parse_magic() {
         assert_eq!(parse_magic(b"GIOP\x01\x02"), Ok(*b"GIOP"));
-        assert!(matches!(
-            parse_magic(b"NOPE"),
-            Err(GiopParseError::InvalidMagic)
-        ));
-        assert!(matches!(
-            parse_magic(b"GI"),
-            Err(GiopParseError::InvalidSize)
-        ));
+        std::assert_matches!(parse_magic(b"NOPE"), Err(GiopParseError::InvalidMagic));
+        std::assert_matches!(parse_magic(b"GI"), Err(GiopParseError::InvalidSize));
     }
 
     #[test]
     fn test_validate_version() {
         assert!(validate_version(1, 0).is_ok());
         assert!(validate_version(1, 2).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_version(2, 0),
             Err(GiopParseError::UnsupportedVersion(2, 0))
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             validate_version(1, 3),
             Err(GiopParseError::UnsupportedVersion(1, 3))
-        ));
+        );
     }
 
     #[test]
     fn test_extract_version() {
         assert_eq!(extract_version(&[1, 0]), Ok((1, 0)));
         assert_eq!(extract_version(&[1, 2]), Ok((1, 2)));
-        assert!(matches!(
+        std::assert_matches!(
             extract_version(&[2, 0]),
             Err(GiopParseError::UnsupportedVersion(2, 0))
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             extract_version(&[1, 3]),
             Err(GiopParseError::UnsupportedVersion(1, 3))
-        ));
-        assert!(matches!(
-            extract_version(&[1]),
-            Err(GiopParseError::InvalidSize)
-        ));
+        );
+        std::assert_matches!(extract_version(&[1]), Err(GiopParseError::InvalidSize));
     }
 
     #[test]
@@ -303,10 +294,10 @@ mod tests {
     fn test_validate_message_type() {
         assert_eq!(validate_message_type(0), Ok(0));
         assert_eq!(validate_message_type(7), Ok(7));
-        assert!(matches!(
+        std::assert_matches!(
             validate_message_type(8),
             Err(GiopParseError::UnknownMessageType(8))
-        ));
+        );
     }
 
     #[test]
@@ -318,20 +309,17 @@ mod tests {
             extract_message_size(&[0xd8, 0, 0, 0], false),
             Ok(0xd800_0000)
         );
-        assert!(matches!(
+        std::assert_matches!(
             extract_message_size(&[0xd8, 0], true),
             Err(GiopParseError::InvalidSize)
-        ));
+        );
     }
 
     #[test]
     fn test_ensure_available() {
         assert!(ensure_available(4, 4).is_ok());
         assert!(ensure_available(8, 4).is_ok());
-        assert!(matches!(
-            ensure_available(3, 4),
-            Err(GiopParseError::UnexpectedEof)
-        ));
+        std::assert_matches!(ensure_available(3, 4), Err(GiopParseError::UnexpectedEof));
     }
 
     #[test]
@@ -339,15 +327,15 @@ mod tests {
         assert!(validate_target_discriminator(0).is_ok());
         assert!(validate_target_discriminator(1).is_ok());
         assert!(validate_target_discriminator(2).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_target_discriminator(9),
             Err(GiopParseError::UnknownTargetDiscriminator(9))
-        ));
+        );
         // Plus de saturation a 255 : le short CDR est rapporte tel quel.
-        assert!(matches!(
+        std::assert_matches!(
             validate_target_discriminator(0x0100),
             Err(GiopParseError::UnknownTargetDiscriminator(0x0100))
-        ));
+        );
     }
 
     /// Le domaine de chaque champ suit la version du message : les statuts
@@ -364,11 +352,10 @@ mod tests {
         for status in [4, 5] {
             assert_eq!(validate_reply_status(status, 2), Ok(status));
             for minor in [0, 1] {
-                assert!(matches!(
+                std::assert_matches!(
                     validate_reply_status(status, minor),
                     Err(GiopParseError::UnknownReplyStatus { status: s, minor_version })
-                        if s == status && minor_version == minor
-                ));
+                        if s == status && minor_version == minor);
             }
         }
 
@@ -376,34 +363,33 @@ mod tests {
         for status in [3, 4, 5] {
             assert_eq!(validate_locate_status(status, 2), Ok(status));
             for minor in [0, 1] {
-                assert!(matches!(
+                std::assert_matches!(
                     validate_locate_status(status, minor),
-                    Err(GiopParseError::UnknownLocateStatus { status: s, .. }) if s == status
-                ));
+                    Err(GiopParseError::UnknownLocateStatus { status: s, .. }) if s == status);
             }
         }
 
         // Au-dela du domaine de toute version.
-        assert!(matches!(
+        std::assert_matches!(
             validate_reply_status(6, 2),
             Err(GiopParseError::UnknownReplyStatus { status: 6, .. })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             validate_locate_status(6, 2),
             Err(GiopParseError::UnknownLocateStatus { status: 6, .. })
-        ));
+        );
     }
 
     /// Le message Fragment n'existe qu'a partir de GIOP 1.1.
     #[test]
     fn test_fragment_message_type_is_rejected_in_giop_1_0() {
-        assert!(matches!(
+        std::assert_matches!(
             validate_message_type_in_version(7, 0),
             Err(GiopParseError::MessageTypeNotInVersion {
                 message_type: 7,
                 minor_version: 0
             })
-        ));
+        );
         for minor in [1, 2] {
             assert!(validate_message_type_in_version(7, minor).is_ok());
         }
@@ -419,35 +405,35 @@ mod tests {
     fn test_validate_profile_count() {
         assert!(validate_profile_count(0, 0).is_ok());
         assert!(validate_profile_count(2, 16).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_profile_count(3, 16),
             Err(GiopParseError::InvalidProfileCount {
                 count: 3,
                 available: 16
             })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             validate_profile_count(usize::MAX, 8),
             Err(GiopParseError::InvalidProfileCount { .. })
-        ));
+        );
     }
 
     #[test]
     fn test_validate_service_context_count() {
         assert!(validate_service_context_count(0, 0).is_ok());
         assert!(validate_service_context_count(2, 16).is_ok());
-        assert!(matches!(
+        std::assert_matches!(
             validate_service_context_count(3, 16),
             Err(GiopParseError::InvalidServiceContextCount {
                 count: 3,
                 available: 16
             })
-        ));
+        );
         // Forged huge count must be rejected before any allocation.
-        assert!(matches!(
+        std::assert_matches!(
             validate_service_context_count(usize::MAX, 8),
             Err(GiopParseError::InvalidServiceContextCount { .. })
-        ));
+        );
     }
 
     #[test]
@@ -456,9 +442,9 @@ mod tests {
         assert_eq!(parse_cdr_string(b"op"), Ok("op"));
         assert_eq!(parse_cdr_string(b"\0"), Ok(""));
         assert_eq!(parse_cdr_string(b""), Ok(""));
-        assert!(matches!(
+        std::assert_matches!(
             parse_cdr_string(&[0xFF, 0xFE]),
             Err(GiopParseError::InvalidUtf8)
-        ));
+        );
     }
 }

@@ -184,7 +184,7 @@ mod tests {
 
         assert_eq!(packet.message_type, 0);
         assert_eq!(packet.checksum, 0x1c5c);
-        assert!(matches!(packet.body, IcmpBody::Echo(_)));
+        std::assert_matches!(packet.body, IcmpBody::Echo(_));
     }
 
     #[test]

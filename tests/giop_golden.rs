@@ -126,10 +126,7 @@ fn giop_1_2_request_big_endian_decodes_against_tshark() {
     assert_eq!(packet.header.major_version, 1);
     assert_eq!(packet.header.minor_version, 2);
     assert_eq!(packet.header.flags, 0x00, "big-endian, pas de fragment");
-    assert!(matches!(
-        packet.header.message_type,
-        GiopMessageType::Request
-    ));
+    std::assert_matches!(packet.header.message_type, GiopMessageType::Request);
     assert_eq!(packet.header.message_length, 216);
 
     let GiopMessage::Request(request) = packet.payload else {
@@ -168,7 +165,7 @@ fn giop_1_2_reply_header_decodes_against_tshark() {
     assert_eq!(packet.header.major_version, 1);
     assert_eq!(packet.header.minor_version, 2);
     assert_eq!(packet.header.flags, 0x00);
-    assert!(matches!(packet.header.message_type, GiopMessageType::Reply));
+    std::assert_matches!(packet.header.message_type, GiopMessageType::Reply);
     assert_eq!(packet.header.message_length, 81);
     assert!(!packet.truncated);
 
@@ -203,10 +200,7 @@ fn giop_1_2_little_endian_request_over_miop_decodes_against_tshark() {
     // d8 00 00 00 : une lecture big-endian annoncerait ~3,6 Go et rejetterait
     // la trame en TruncatedBody.
     assert_eq!(packet.header.flags, 0x01);
-    assert!(matches!(
-        packet.header.message_type,
-        GiopMessageType::Request
-    ));
+    std::assert_matches!(packet.header.message_type, GiopMessageType::Request);
     assert_eq!(packet.header.message_length, 216);
 
     let GiopMessage::Request(request) = packet.payload else {

@@ -13,7 +13,7 @@ use crate::parse::application::protocol::ApplicationProtocol;
 use crate::parse::transport::protocols::TransportProtocol;
 
 /// Transport requis par une regle.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(super) enum Guard {
     Tcp,
     Udp,

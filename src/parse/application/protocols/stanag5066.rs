@@ -791,13 +791,13 @@ mod tests {
 
     #[test]
     fn test_rejects_malformed_headers_and_primitives() {
-        assert!(matches!(
+        std::assert_matches!(
             SisPdu::try_from(&[0x90, 0xeb, 0x00][..]),
             Err(Stanag5066ParseError::Truncated {
                 expected: 6,
                 actual: 3
             })
-        ));
+        );
         assert_eq!(
             SisPdu::try_from(&[0x90, 0xeb, 0x01, 0x00, 0x01, 0x02][..]),
             Err(Stanag5066ParseError::UnsupportedVersion(1))

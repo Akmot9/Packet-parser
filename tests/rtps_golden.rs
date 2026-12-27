@@ -357,7 +357,7 @@ fn packet_flow_labels_rtps_on_a_random_port_over_linktype_null() {
             SubmessageKind::Heartbeat
         ]
     );
-    assert!(matches!(
+    std::assert_matches!(
         message.submessages[3].details,
         SubmessageDetails::Heartbeat {
             writer_id: 0x0002_00c2,
@@ -366,5 +366,5 @@ fn packet_flow_labels_rtps_on_a_random_port_over_linktype_null() {
             count: 2,
             ..
         }
-    ));
+    );
 }

@@ -346,7 +346,7 @@ mod tests {
         let packet = Icmpv6Packet::try_from(raw.as_slice()).expect("unknown type stays readable");
 
         assert_eq!(packet.message_type, 8);
-        assert!(matches!(packet.body, Icmpv6Body::Other(_)));
+        std::assert_matches!(packet.body, Icmpv6Body::Other(_));
     }
 
     /// Synthetique : troncature sous l'en-tete commun.

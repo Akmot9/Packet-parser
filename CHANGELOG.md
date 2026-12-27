@@ -21,8 +21,24 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
   `pcaps_exemple/protocols/vrrp/`. Cible de fuzz `parse_vrrp`. HSRP et GLBP
   restent a faire.
 
+## [13.6.0] - 2026-12-27
+
+Mineure, sans rupture d'API, publiee par exception a la regle de
+publication (une version ne sort que pour une correction de bug ou un
+ajout de protocole) : la MSRV passe a Rust 1.96 (#424), les sondes FTP,
+SMTP et HTTP n'allouent plus (#405), et la CI ne teste plus macOS.
+
 ### Change
 
+- **MSRV : Rust 1.96** (#424), au lieu de 1.88. `rust-version`, le job
+  `MSRV` de la CI et `CONTRIBUTING.md` suivent. La raison est dans les
+  tests : `std::assert_matches!`, stable depuis 1.96, remplace les 618
+  `assert!(matches!(...))` de `src/` et de `tests/`, et un echec affiche
+  maintenant la valeur recue au lieu d'un simple `false`. La macro exige
+  `Debug` sur la valeur testee : quatre types internes le derivent
+  (`BerTlv`, `DecodedLink`, le `Cursor` de GIOP et `Guard`). L'API
+  publique ne change pas. Un projet qui depend de la crate doit compiler
+  avec Rust 1.96 ou plus.
 - **Les sondes FTP, SMTP et HTTP ne gardent plus rien** (#405, texte). La
   sonde FTP et la sonde SMTP construisaient la liste des lignes d'une
   reponse pour la jeter ; les trois recopiaient dans une `String` le texte
@@ -36,6 +52,13 @@ Le format suit l'esprit de [Keep a Changelog](https://keepachangelog.com/fr/1.1.
   tunnel ; SMTP 27 -> 0 ; HTTP 55 -> 0). Restent GIOP (16, contextes de
   service et profils d'IOR) et PostgreSQL (13, parametres des messages de
   demarrage).
+
+### Infrastructure
+
+- **CI : le job macOS est retire.** GitHub ne fournissait plus de machine
+  `macos-latest` au depot, et aucun utilisateur ne deploie la crate hors
+  Linux. Les tests tournent sur Linux, en 64 bits et en 32 bits
+  (`i686-unknown-linux-musl`). README et `CONTRIBUTING.md` suivent.
 
 ## [13.5.0] - 2026-12-20
 

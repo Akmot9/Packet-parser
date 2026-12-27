@@ -46,10 +46,9 @@ mod tests {
     fn test_validate_umas_function_code() {
         assert!(validate_umas_function_code(0x5A).is_ok());
         for function_code in [0x03, 0x10, 0x59, 0x5B, 0xDA] {
-            assert!(matches!(
+            std::assert_matches!(
                 validate_umas_function_code(function_code),
-                Err(UmasError::NotUmas { got }) if got == function_code
-            ));
+                Err(UmasError::NotUmas { got }) if got == function_code);
         }
     }
 
@@ -67,10 +66,9 @@ mod tests {
         );
 
         for pdu in [&[][..], &[0x00][..]] {
-            assert!(matches!(
+            std::assert_matches!(
                 extract_umas_header(pdu),
-                Err(UmasError::PduTooSmall { needed: 2, actual }) if actual == pdu.len()
-            ));
+                Err(UmasError::PduTooSmall { needed: 2, actual }) if actual == pdu.len());
         }
     }
 }

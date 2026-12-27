@@ -209,10 +209,10 @@ mod tests {
     fn test_reject_other_modbus_function_codes() {
         // 0x03 (Read Holding Registers) : du Modbus valide, pas de l'UMAS.
         let frame = modbus_frame(&[0x03, 0x00, 0x00, 0x00, 0x01]);
-        assert!(matches!(
+        std::assert_matches!(
             UmasPacket::try_from(frame.as_slice()),
             Err(UmasError::NotUmas { got: 0x03 })
-        ));
+        );
     }
 
     #[test]
@@ -235,14 +235,14 @@ mod tests {
         // Identifiant de protocole non nul : ce n'est pas du Modbus/TCP.
         let mut frame = modbus_frame(&[0x5A, 0x00, 0x02]);
         frame[2] = 0x01;
-        assert!(matches!(
+        std::assert_matches!(
             UmasPacket::try_from(frame.as_slice()),
             Err(UmasError::InvalidEnvelope(_))
-        ));
+        );
 
-        assert!(matches!(
+        std::assert_matches!(
             UmasPacket::try_from(&[][..]),
             Err(UmasError::InvalidEnvelope(_))
-        ));
+        );
     }
 }

@@ -533,7 +533,7 @@ mod tests {
         assert_eq!(packet.header.major_version, 1);
         assert_eq!(packet.header.minor_version, 2);
         assert_eq!(packet.header.flags, 0);
-        assert!(matches!(packet.header.message_type, GiopMessageType::Reply));
+        std::assert_matches!(packet.header.message_type, GiopMessageType::Reply);
         assert_eq!(packet.header.message_length, 12);
         assert!(!packet.truncated);
         assert_eq!(packet.wire_len(), bytes.len());
@@ -561,28 +561,28 @@ mod tests {
             assert_eq!(format!("{msg_type:?}"), expected);
         }
 
-        assert!(matches!(
+        std::assert_matches!(
             GiopMessageType::try_from(8),
             Err(GiopParseError::UnknownMessageType(8))
-        ));
+        );
     }
 
     #[test]
     fn test_header_too_short() {
-        assert!(matches!(
+        std::assert_matches!(
             GiopHeader::try_from(&b"GIOP"[..]),
             Err(GiopParseError::InvalidSize)
-        ));
+        );
     }
 
     #[test]
     fn test_truncated_header_eleven_bytes() {
         // Un octet de moins que le header complet de 12 octets
         let bytes = build_giop_header(0, 0);
-        assert!(matches!(
+        std::assert_matches!(
             GiopPacket::try_from(&bytes[..GiopHeader::HEADER_LEN - 1]),
             Err(GiopParseError::InvalidSize)
-        ));
+        );
     }
 
     /// Les douze tailles dont la somme avec l'en-tete deborde un `usize` de
@@ -608,27 +608,27 @@ mod tests {
     #[test]
     fn test_invalid_magic() {
         let bytes = [b'N', b'O', b'P', b'E', 1, 0, 0, 0, 0, 0, 0, 0];
-        assert!(matches!(
+        std::assert_matches!(
             GiopHeader::try_from(&bytes[..]),
             Err(GiopParseError::InvalidMagic)
-        ));
+        );
     }
 
     #[test]
     fn test_unsupported_version() {
         let mut bytes = build_giop_header(0, 0);
         bytes[4] = 2; // major 2 non supporté
-        assert!(matches!(
+        std::assert_matches!(
             GiopHeader::try_from(bytes.as_slice()),
             Err(GiopParseError::UnsupportedVersion(2, 2))
-        ));
+        );
 
         let mut bytes = build_giop_header(0, 0);
         bytes[5] = 3; // minor 3 non supporté
-        assert!(matches!(
+        std::assert_matches!(
             GiopHeader::try_from(bytes.as_slice()),
             Err(GiopParseError::UnsupportedVersion(1, 3))
-        ));
+        );
     }
 
     #[test]
@@ -753,13 +753,13 @@ mod tests {
         body.extend_from_slice(&0u32.to_be_bytes());
 
         let request = GiopRequest::parse(&body, false).expect("request valide");
-        assert!(matches!(
+        std::assert_matches!(
             request.target,
             TargetAddress::ReferenceAddr {
                 selected_profile_index: 1,
                 ..
             }
-        ));
+        );
         assert_eq!(request.requesting_principal, None);
         assert_eq!(request.operation, "");
     }
@@ -772,10 +772,10 @@ mod tests {
         body.extend_from_slice(&[0, 0, 0]);
         body.extend_from_slice(&9u16.to_be_bytes()); // discriminant inconnu
 
-        assert!(matches!(
+        std::assert_matches!(
             GiopRequest::parse(&body, false),
             Err(GiopParseError::UnknownTargetDiscriminator(9))
-        ));
+        );
     }
 
     #[test]
@@ -790,18 +790,18 @@ mod tests {
         body.extend_from_slice(&2u32.to_be_bytes()); // operation : 2 octets invalides
         body.extend_from_slice(&[0xFF, 0xFE]);
 
-        assert!(matches!(
+        std::assert_matches!(
             GiopRequest::parse(&body, false),
             Err(GiopParseError::InvalidUtf8)
-        ));
+        );
     }
 
     #[test]
     fn test_parse_request_unexpected_eof() {
-        assert!(matches!(
+        std::assert_matches!(
             GiopRequest::parse(&[0x00, 0x01], false),
             Err(GiopParseError::UnexpectedEof)
-        ));
+        );
 
         // EOF au milieu de la target
         let mut body = Vec::new();
@@ -812,10 +812,10 @@ mod tests {
         body.extend_from_slice(&[0, 0]); // padding
         body.extend_from_slice(&100u32.to_be_bytes()); // len 100 mais rien derrière
 
-        assert!(matches!(
+        std::assert_matches!(
             GiopRequest::parse(&body, false),
             Err(GiopParseError::UnexpectedEof)
-        ));
+        );
     }
 
     #[test]
@@ -834,13 +834,13 @@ mod tests {
         body.extend_from_slice(&[0, 0, 0]); // padding
         body.extend_from_slice(&0xFFFF_FFFFu32.to_be_bytes()); // compte forgé
 
-        assert!(matches!(
+        std::assert_matches!(
             GiopRequest::parse(&body, false),
             Err(GiopParseError::InvalidServiceContextCount {
                 count: 0xFFFF_FFFF,
                 available: 0
             })
-        ));
+        );
     }
 
     #[test]
@@ -861,10 +861,10 @@ mod tests {
         body.extend_from_slice(&8u32.to_be_bytes()); // context len 8 mais 1 octet présent
         body.push(0xAA);
 
-        assert!(matches!(
+        std::assert_matches!(
             GiopRequest::parse(&body, false),
             Err(GiopParseError::UnexpectedEof)
-        ));
+        );
     }
 
     #[test]
@@ -1042,7 +1042,7 @@ mod tests {
         bytes.extend_from_slice(&[0x00, 0x01]);
 
         let packet = GiopPacket::try_from(bytes.as_slice()).expect("paquet GIOP toujours accepte");
-        assert!(matches!(packet.payload, GiopMessage::Other));
+        std::assert_matches!(packet.payload, GiopMessage::Other);
     }
 
     #[test]

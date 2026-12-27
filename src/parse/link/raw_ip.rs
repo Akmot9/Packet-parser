@@ -82,14 +82,14 @@ mod tests {
 
     #[test]
     fn empty_raw_packet_is_a_link_layer_truncation() {
-        assert!(matches!(
+        std::assert_matches!(
             RawIpDecoder::decode(&[]),
             Err(ParseError::InvalidLinkLayer(LinkLayerError::Truncated {
                 link_type: LinkType::RAW,
                 required: 1,
                 actual: 0,
             }))
-        ));
+        );
     }
 
     #[test]
@@ -99,15 +99,14 @@ mod tests {
                 continue;
             }
 
-            assert!(matches!(
+            std::assert_matches!(
                 RawIpDecoder::decode(&[version << 4]),
                 Err(ParseError::InvalidLinkLayer(
                     LinkLayerError::InvalidIpVersion {
                         link_type: LinkType::RAW,
                         version: actual,
                     }
-                )) if actual == version
-            ));
+                )) if actual == version);
         }
     }
 }

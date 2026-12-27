@@ -215,10 +215,10 @@ mod tests {
         ] {
             assert_eq!(GiopLocateStatus::from_wire(raw, 2), Ok(expected));
         }
-        assert!(matches!(
+        std::assert_matches!(
             GiopLocateStatus::from_wire(6, 2),
             Err(GiopParseError::UnknownLocateStatus { status: 6, .. })
-        ));
+        );
     }
 
     /// Meme regle que pour le Reply : les statuts introduits par GIOP 1.2
@@ -253,10 +253,10 @@ mod tests {
             GiopCancelRequest::parse(&7u32.to_le_bytes(), true),
             Ok(GiopCancelRequest { request_id: 7 })
         );
-        assert!(matches!(
+        std::assert_matches!(
             GiopCancelRequest::parse(&[0, 0], false),
             Err(GiopParseError::UnexpectedEof)
-        ));
+        );
     }
 
     #[test]

@@ -629,10 +629,10 @@ mod tests {
         assert_eq!(header.scope_list, "");
         assert_eq!(header.scope_list_bytes, b"caf\xe9");
         assert_eq!(header.url, "service:directory-agent://a");
-        assert!(matches!(
+        std::assert_matches!(
             header.url_text(),
             Cow::Borrowed("service:directory-agent://a")
-        ));
+        );
 
         let ucs2 =
             |text: &str| -> Vec<u8> { text.encode_utf16().flat_map(u16::to_be_bytes).collect() };
@@ -671,10 +671,10 @@ mod tests {
             other => panic!("SrvRply attendu : {other:?}"),
         }
         // Sans erreur, le compteur reste obligatoire.
-        assert!(matches!(
+        std::assert_matches!(
             SrvlocPacket::try_from(build_v2_packet_fn(2, &[0x00, 0x00]).as_slice()),
             Err(SrvlocPacketParseError::Truncated { .. })
-        ));
+        );
     }
 
     /// Header SLP v2 DAAdvert (fonction 8), comme avant le dispatch du body.
@@ -785,13 +785,13 @@ mod tests {
         let mut bytes = build_v1_packet();
         bytes.extend_from_slice(&[0xCA, 0xFE]);
 
-        assert!(matches!(
+        std::assert_matches!(
             SrvlocPacket::try_from(bytes.as_slice()),
             Err(SrvlocPacketParseError::InconsistentPacketLength {
                 declared: 23,
                 actual: 25
             })
-        ));
+        );
     }
 
     #[test]
@@ -799,13 +799,13 @@ mod tests {
         let mut bytes = build_v1_packet();
         bytes[1] = 11; // > SrvTypeRply (10), inexistant en SLPv1
 
-        assert!(matches!(
+        std::assert_matches!(
             SrvlocPacket::try_from(bytes.as_slice()),
             Err(SrvlocPacketParseError::UnsupportedFunction {
                 version: 1,
                 function: 11
             })
-        ));
+        );
     }
 
     /// Regression issue #3 : un DHCP Discover reel (op=1 lu comme "version 1")
@@ -816,13 +816,13 @@ mod tests {
         let dhcp =
             crate::parse::application::protocols::dhcp::tests_fixtures::DHCP_DISCOVER_PAYLOAD;
 
-        assert!(matches!(
+        std::assert_matches!(
             SrvlocPacket::try_from(&dhcp[..]),
             Err(SrvlocPacketParseError::InconsistentPacketLength {
                 declared: 1536,
                 actual: 272
             })
-        ));
+        );
     }
 
     #[test]
@@ -860,19 +860,19 @@ mod tests {
 
     #[test]
     fn test_unsupported_version() {
-        assert!(matches!(
+        std::assert_matches!(
             SrvlocPacket::try_from(&[3u8, 0, 0, 0][..]),
             Err(SrvlocPacketParseError::UnsupportedVersion(3))
-        ));
+        );
     }
 
     #[test]
     fn test_v1_truncated_header() {
         // version 1 mais seulement 4 octets
-        assert!(matches!(
+        std::assert_matches!(
             SrvlocPacket::try_from(&[1u8, 8, 0, 24][..]),
             Err(SrvlocPacketParseError::Truncated { .. })
-        ));
+        );
     }
 
     #[test]
@@ -882,10 +882,10 @@ mod tests {
         let url_len_offset = 14;
         bytes[url_len_offset] = 0;
         bytes[url_len_offset + 1] = 100;
-        assert!(matches!(
+        std::assert_matches!(
             SrvlocPacket::try_from(bytes.as_slice()),
             Err(SrvlocPacketParseError::Truncated { .. })
-        ));
+        );
     }
 
     #[test]
@@ -895,30 +895,30 @@ mod tests {
         let scope_len_offset = 19; // apres url "svc"
         bytes[scope_len_offset] = 0;
         bytes[scope_len_offset + 1] = 200;
-        assert!(matches!(
+        std::assert_matches!(
             SrvlocPacket::try_from(bytes.as_slice()),
             Err(SrvlocPacketParseError::Truncated { .. })
-        ));
+        );
     }
 
     #[test]
     fn test_v1_invalid_utf8_url() {
         let mut bytes = build_v1_packet();
         bytes[16] = 0xFF; // premier octet de l'url
-        assert!(matches!(
+        std::assert_matches!(
             SrvlocPacket::try_from(bytes.as_slice()),
             Err(SrvlocPacketParseError::InvalidUtf8("url"))
-        ));
+        );
     }
 
     #[test]
     fn test_v1_invalid_utf8_language() {
         let mut bytes = build_v1_packet();
         bytes[6] = 0xC0; // octet UTF-8 invalide dans language
-        assert!(matches!(
+        std::assert_matches!(
             SrvlocPacket::try_from(bytes.as_slice()),
             Err(SrvlocPacketParseError::InvalidUtf8("language"))
-        ));
+        );
     }
 
     /// Trame 113 de `ptp/wireshark_6126_nodeb_startup.pcap` (issue #117) :
@@ -933,10 +933,10 @@ mod tests {
             0x00, 0x01, 0x00, 0x01, 0x01, 0x7f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x18, 0x39,
             0xf1, 0xa8,
         ];
-        assert!(matches!(
+        std::assert_matches!(
             SrvlocPacket::try_from(&bytes[..]),
             Err(SrvlocPacketParseError::InvalidLanguageCode([0x04, 0x00]))
-        ));
+        );
     }
 
     /// Char Encoding fait deux octets (RFC 2165 section 7). DAAdvert SLPv1
@@ -970,10 +970,10 @@ mod tests {
 
     #[test]
     fn test_v2_truncated_header() {
-        assert!(matches!(
+        std::assert_matches!(
             SrvlocPacket::try_from(&[2u8, 8, 0, 0, 20][..]),
             Err(SrvlocPacketParseError::Truncated { .. })
-        ));
+        );
     }
 
     #[test]
@@ -982,20 +982,20 @@ mod tests {
         let mut bytes = build_v2_packet(&[]);
         bytes[12] = 0x01;
         bytes[13] = 0xF4;
-        assert!(matches!(
+        std::assert_matches!(
             SrvlocPacket::try_from(bytes.as_slice()),
             Err(SrvlocPacketParseError::Truncated { .. })
-        ));
+        );
     }
 
     #[test]
     fn test_v2_invalid_utf8_lang_tag() {
         let mut bytes = build_v2_packet(&[]);
         bytes[14] = 0xFF; // premier octet du lang tag
-        assert!(matches!(
+        std::assert_matches!(
             SrvlocPacket::try_from(bytes.as_slice()),
             Err(SrvlocPacketParseError::InvalidUtf8("lang_tag"))
-        ));
+        );
     }
 
     /// Issue #50 : un SrvReq v1 (fonction 1) ne se voit plus appliquer le
@@ -1056,10 +1056,10 @@ mod tests {
     #[test]
     fn test_v1_da_advert_still_requires_full_body() {
         let bytes = build_v1_packet_fn(8, &[]);
-        assert!(matches!(
+        std::assert_matches!(
             SrvlocPacket::try_from(bytes.as_slice()),
             Err(SrvlocPacketParseError::Truncated { .. })
-        ));
+        );
     }
 
     /// body() sur un paquet v1 : le body typed passe par le header V1 pour le
@@ -1068,10 +1068,7 @@ mod tests {
     fn test_v1_body_is_raw() {
         let bytes = build_v1_packet_fn(1, &[0x01]);
         let packet = SrvlocPacket::try_from(bytes.as_slice()).expect("paquet v1 valide");
-        assert!(matches!(
-            packet.body().expect("body v1"),
-            SrvlocBody::Raw([0x01])
-        ));
+        std::assert_matches!(packet.body().expect("body v1"), SrvlocBody::Raw([0x01]));
     }
 
     /// Issue #53 : SrvRqst v2 decode (RFC 2608 section 8.1).
@@ -1142,10 +1139,10 @@ mod tests {
     fn test_v2_other_functions_stay_raw() {
         let bytes = build_v2_packet_fn(8, &[0x01, 0x02]);
         let packet = SrvlocPacket::try_from(bytes.as_slice()).expect("DAAdvert v2 valide");
-        assert!(matches!(
+        std::assert_matches!(
             packet.body().expect("body v2"),
             SrvlocBody::Raw([0x01, 0x02])
-        ));
+        );
     }
 
     /// SrvRqst v2 tronque : une chaine annoncee plus longue que le reste du
@@ -1156,10 +1153,10 @@ mod tests {
         push_str(&mut body, ""); // PRList
         body.extend_from_slice(&500u16.to_be_bytes()); // service type : 500 octets absents
         let bytes = build_v2_packet_fn(1, &body);
-        assert!(matches!(
+        std::assert_matches!(
             SrvlocPacket::try_from(bytes.as_slice()),
             Err(SrvlocPacketParseError::Truncated { .. })
-        ));
+        );
     }
 
     /// SrvRply v2 : une longueur d'URL au-dela des bornes est refusee des
@@ -1174,10 +1171,10 @@ mod tests {
         body.extend_from_slice(&1000u16.to_be_bytes()); // url length hors bornes
         body.push(b'a');
         let bytes = build_v2_packet_fn(2, &body);
-        assert!(matches!(
+        std::assert_matches!(
             SrvlocPacket::try_from(bytes.as_slice()),
             Err(SrvlocPacketParseError::Truncated { .. })
-        ));
+        );
     }
 
     /// SrvRply v2 : un compteur d'entries hostile (0xFFFF sans octets) est
@@ -1188,10 +1185,10 @@ mod tests {
         body.extend_from_slice(&0u16.to_be_bytes()); // error code
         body.extend_from_slice(&0xFFFFu16.to_be_bytes()); // url entry count
         let bytes = build_v2_packet_fn(2, &body);
-        assert!(matches!(
+        std::assert_matches!(
             SrvlocPacket::try_from(bytes.as_slice()),
             Err(SrvlocPacketParseError::Truncated { .. })
-        ));
+        );
     }
 
     /// SrvRply v2 : un auth block annoncant une longueur sous le minimum du
@@ -1208,13 +1205,13 @@ mod tests {
         body.extend_from_slice(&2u16.to_be_bytes()); // BSD
         body.extend_from_slice(&2u16.to_be_bytes()); // longueur < minimum (10)
         let bytes = build_v2_packet_fn(2, &body);
-        assert!(matches!(
+        std::assert_matches!(
             SrvlocPacket::try_from(bytes.as_slice()),
             Err(SrvlocPacketParseError::InconsistentPacketLength {
                 declared: 2,
                 actual: 10
             })
-        ));
+        );
     }
 
     /// SrvRply v2 : une URL en UTF-8 invalide est refusee. Paquet synthetique.
@@ -1229,9 +1226,9 @@ mod tests {
         body.push(0xFF); // url invalide
         body.push(0); // num auths
         let bytes = build_v2_packet_fn(2, &body);
-        assert!(matches!(
+        std::assert_matches!(
             SrvlocPacket::try_from(bytes.as_slice()),
             Err(SrvlocPacketParseError::InvalidUtf8("url"))
-        ));
+        );
     }
 }

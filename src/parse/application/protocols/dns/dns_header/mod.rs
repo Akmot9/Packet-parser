@@ -187,10 +187,10 @@ mod tests {
             0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
         ];
 
-        assert!(matches!(
+        std::assert_matches!(
             DnsHeader::try_from_llmnr(&data),
             Err(DnsHeaderError::InvalidCounts)
-        ));
+        );
     }
 
     #[test]
@@ -223,10 +223,10 @@ mod tests {
             0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         ];
 
-        assert!(matches!(
+        std::assert_matches!(
             DnsHeader::try_from_mdns(&data),
             Err(DnsHeaderError::FlagsError(DnsFlagsError::InvalidOpcode(1)))
-        ));
+        );
     }
 
     #[test]
@@ -235,9 +235,9 @@ mod tests {
             0x00, 0x00, 0x80, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         ];
 
-        assert!(matches!(
+        std::assert_matches!(
             DnsHeader::try_from_mdns(&data),
             Err(DnsHeaderError::FlagsError(DnsFlagsError::InvalidRCode(1)))
-        ));
+        );
     }
 }

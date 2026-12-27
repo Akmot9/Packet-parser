@@ -234,7 +234,7 @@ mod tests {
         ];
 
         let result = Ipv4Packet::try_from(&data[..]);
-        assert!(matches!(result, Err(Ipv4Error::InvalidVersion(6))));
+        std::assert_matches!(result, Err(Ipv4Error::InvalidVersion(6)));
     }
 
     #[test]
@@ -246,7 +246,7 @@ mod tests {
         ];
 
         let result = Ipv4Packet::try_from(&data[..]);
-        assert!(matches!(result, Err(Ipv4Error::InvalidHeaderLength(4))));
+        std::assert_matches!(result, Err(Ipv4Error::InvalidHeaderLength(4)));
     }
 
     #[test]

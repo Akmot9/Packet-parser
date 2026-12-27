@@ -55,23 +55,23 @@ mod tests {
 
     #[test]
     fn min_length_and_data_offset_bounds_are_enforced() {
-        assert!(matches!(
+        std::assert_matches!(
             validate_tcp_min_length(&[0u8; 19]),
             Err(TcpError::PacketTooShort)
-        ));
+        );
         assert!(validate_tcp_min_length(&[0u8; 20]).is_ok());
 
-        assert!(matches!(
+        std::assert_matches!(
             validate_tcp_data_offset_words(4),
             Err(TcpError::InvalidDataOffset(4))
-        ));
+        );
         assert!(validate_tcp_data_offset_words(5).is_ok());
         assert!(validate_tcp_data_offset_words(15).is_ok());
 
-        assert!(matches!(
+        std::assert_matches!(
             validate_tcp_data_offset_available(20, 24),
             Err(TcpError::PacketTooShort)
-        ));
+        );
         assert!(validate_tcp_data_offset_available(24, 24).is_ok());
     }
 
@@ -81,10 +81,9 @@ mod tests {
     fn non_zero_reserved_bits_are_reported_with_their_value() {
         assert!(validate_tcp_reserved(0).is_ok());
         for reserved in [0x01, 0x02, 0x04, 0x07] {
-            assert!(matches!(
+            std::assert_matches!(
                 validate_tcp_reserved(reserved),
-                Err(TcpError::ReservedBitsSet { bits }) if bits == reserved
-            ));
+                Err(TcpError::ReservedBitsSet { bits }) if bits == reserved);
         }
     }
 
@@ -95,14 +94,14 @@ mod tests {
     fn syn_fin_combination_is_reported_with_the_flags_byte() {
         const SYN: u8 = 0x02;
         const FIN: u8 = 0x01;
-        assert!(matches!(
+        std::assert_matches!(
             validate_tcp_flags(SYN | FIN),
             Err(TcpError::InvalidFlags { flags: 0x03 })
-        ));
-        assert!(matches!(
+        );
+        std::assert_matches!(
             validate_tcp_flags(SYN | FIN | 0x10),
             Err(TcpError::InvalidFlags { flags: 0x13 })
-        ));
+        );
         // Chaque drapeau seul reste valide, y compris accompagne d'ACK/PSH.
         for flags in [SYN, FIN, SYN | 0x10, FIN | 0x10, 0x18] {
             assert!(validate_tcp_flags(flags).is_ok(), "flags {flags:#04x}");

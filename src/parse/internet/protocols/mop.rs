@@ -902,10 +902,10 @@ mod tests {
             fields.next().map(|field| field.map(|field| field.value)),
             Some(Ok(&[0x79][..]))
         );
-        assert!(matches!(
+        std::assert_matches!(
             fields.next(),
             Some(Err(MopParseError::InfoFieldOverflow { .. }))
-        ));
+        );
         assert!(fields.next().is_none() && fields.next().is_none());
     }
 

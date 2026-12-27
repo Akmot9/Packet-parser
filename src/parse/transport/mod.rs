@@ -295,7 +295,7 @@ mod tests {
 
         let err = Transport::try_from_parts(None, &packet).unwrap_err();
 
-        assert!(matches!(err, TransportError::UnsupportedProtocol));
+        std::assert_matches!(err, TransportError::UnsupportedProtocol);
     }
 
     #[test]

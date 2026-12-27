@@ -862,14 +862,14 @@ mod tests {
         assert_eq!(extension.header_extension_parameters(), None);
         let data = &msg.submessages[1];
         assert_eq!(data.kind, SubmessageKind::Data);
-        assert!(matches!(
+        std::assert_matches!(
             data.details,
             SubmessageDetails::Data {
                 writer_id: 0x0000_0102,
                 writer_sequence_number: 1,
                 ..
             }
-        ));
+        );
 
         let (_, msg) = message(HEADER_EXTENSION_U_W_MD5);
         let extension = &msg.submessages[0];
@@ -1210,13 +1210,13 @@ mod tests {
             RtpsPacket::try_from(&bytes[..20]),
             Err(RtpsParseError::NoSubmessage)
         );
-        assert!(matches!(
+        std::assert_matches!(
             RtpsPacket::try_from(&bytes[..10]),
             Err(RtpsParseError::Truncated {
                 expected: 20,
                 actual: 10
             })
-        ));
+        );
         bytes[4] = 1;
         assert_eq!(
             RtpsPacket::try_from(bytes.as_slice()),
